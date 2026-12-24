@@ -6,6 +6,7 @@ const COLUMNS: Record<string, object> = {
   User: Prisma.UserScalarFieldEnum,
   Category: Prisma.CategoryScalarFieldEnum,
   MenuItem: Prisma.MenuItemScalarFieldEnum,
+  DishPhoto: Prisma.DishPhotoScalarFieldEnum,
   DiningTable: Prisma.DiningTableScalarFieldEnum,
 };
 
@@ -108,6 +109,7 @@ export function forRestaurant(db: Database, restaurantId: string) {
     user: scoped.user,
     category: scoped.category,
     menuItem: scoped.menuItem,
+    dishPhoto: scoped.dishPhoto,
     diningTable: scoped.diningTable,
   };
 }

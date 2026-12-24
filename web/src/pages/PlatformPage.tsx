@@ -12,7 +12,7 @@ interface PlatformData {
 
 export function PlatformPage() {
   return (
-    <Workspace<PlatformData> name="platform" title="Restaurants">
+    <Workspace<PlatformData> path="/workspaces/platform" title="Restaurants">
       {({ restaurants }) =>
         restaurants.length === 0 ? (
           <p className="text-lg text-muted">There are no restaurants yet.</p>

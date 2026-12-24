@@ -5,6 +5,7 @@ import { type Role, ROLES } from './auth/roles';
 import { AdminPage } from './pages/AdminPage';
 import { KitchenPage } from './pages/KitchenPage';
 import { LoginPage } from './pages/LoginPage';
+import { MenuPage } from './pages/MenuPage';
 import { MessagePage } from './pages/MessagePage';
 import { PlatformPage } from './pages/PlatformPage';
 import { StatusPage } from './pages/StatusPage';
@@ -51,6 +52,7 @@ export function App() {
         </Route>
         <Route element={<OnlyFor role="RESTAURANT_ADMIN" />}>
           <Route path="/admin" element={<AdminPage />} />
+          <Route path="/admin/menu" element={<MenuPage />} />
         </Route>
         <Route element={<OnlyFor role="WAITER" />}>
           <Route path="/waiter" element={<WaiterPage />} />

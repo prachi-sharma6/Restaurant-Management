@@ -10,7 +10,7 @@ import { clearDatabase, testDatabaseUrl } from './test-database.js';
 const db = createDatabase(testDatabaseUrl());
 
 type Table = Exclude<keyof RestaurantData, 'restaurantId'>;
-const tables: Table[] = ['user', 'category', 'menuItem', 'diningTable'];
+const tables: Table[] = ['user', 'category', 'menuItem', 'dishPhoto', 'diningTable'];
 
 /** The tables have different types but share these operations, which is all we need here. */
 type Row = Record<string, unknown> & { id: string; restaurantId: string };
@@ -42,6 +42,16 @@ beforeAll(async () => {
   idA = (await find('saffron-court')).id;
   idB = (await find('coastal-leaf')).id;
   dataA = forRestaurant(db, idA);
+  for (const restaurantId of [idA, idB]) {
+    const dishes = await db.menuItem.findMany({ where: { restaurantId }, take: 2 });
+    await db.dishPhoto.createMany({
+      data: dishes.map(({ id }) => ({
+        restaurantId,
+        menuItemId: id,
+        webp: new Uint8Array([1]),
+      })),
+    });
+  }
   for (const table of tables) {
     const first = (restaurantId: string) =>
       operations(db, table).findFirstOrThrow!({

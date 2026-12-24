@@ -1,6 +1,5 @@
 import { Workspace } from '../components/Workspace';
-
-type Diet = 'VEG' | 'EGG' | 'NON_VEG';
+import { type Diet, DIETS } from '../menu/menu';
 
 interface KitchenData {
   categories: {
@@ -10,11 +9,9 @@ interface KitchenData {
   }[];
 }
 
-const DIETS: Record<Diet, string> = { VEG: 'Veg', EGG: 'Egg', NON_VEG: 'Non-veg' };
-
 export function KitchenPage() {
   return (
-    <Workspace<KitchenData> name="kitchen" title="Menu" dark>
+    <Workspace<KitchenData> path="/workspaces/kitchen" title="Menu" dark>
       {({ categories }) =>
         categories.length === 0 ? (
           <p className="text-xl">The menu is empty.</p>

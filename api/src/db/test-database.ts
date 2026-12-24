@@ -13,4 +13,4 @@ export function testDatabaseUrl() {
 }
 
 export const clearDatabase = (db: Database) =>
-  db.$executeRaw`TRUNCATE restaurants, users, sessions, categories, menu_items, dining_tables`;
+  db.$executeRaw`TRUNCATE restaurants, users, sessions, categories, menu_items, dish_photos, dining_tables`;

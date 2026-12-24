@@ -18,7 +18,7 @@ function Figure({ label, value }: { label: string; value: number }) {
 
 export function AdminPage() {
   return (
-    <Workspace<AdminData> name="admin" title="Overview">
+    <Workspace<AdminData> path="/workspaces/admin" title="Overview">
       {({ dishes, tables, staff }) => (
         <div className="grid gap-12 lg:grid-cols-[1fr_1.6fr]">
           <dl className="flex gap-12 lg:flex-col lg:gap-8">

@@ -1,23 +1,30 @@
 import { type ReactNode, useState } from 'react';
+import { NavLink } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { ROLES } from '../auth/roles';
 import type { ApiError } from '../lib/api';
-import { useWorkspace } from '../lib/useWorkspace';
+import { type Change, useWorkspace } from '../lib/useWorkspace';
 import { Brand } from './Brand';
 import { LoadFailed, Loading } from './Feedback';
 
 interface WorkspaceProps<T> {
-  name: string;
+  /** Where the API serves this page's data. */
+  path: string;
   title: string;
   /** The kitchen uses a dark screen that is easy to read from a distance. */
   dark?: boolean;
-  children: (data: T) => ReactNode;
+  children: (data: T, change: Change) => ReactNode;
 }
 
+const ADMIN_PAGES = [
+  { to: '/admin', label: 'Overview' },
+  { to: '/admin/menu', label: 'Menu' },
+];
+
 /** The frame around every signed-in page: who you are, where you work, and signing out. */
-export function Workspace<T>({ name, title, dark = false, children }: WorkspaceProps<T>) {
+export function Workspace<T>({ path, title, dark = false, children }: WorkspaceProps<T>) {
   const { user, signOut } = useAuth();
-  const { state, retry } = useWorkspace<T>(name);
+  const { state, retry, change } = useWorkspace<T>(path);
   const [signOutError, setSignOutError] = useState('');
 
   const leave = () => {
@@ -47,6 +54,20 @@ export function Workspace<T>({ name, title, dark = false, children }: WorkspaceP
               </button>
             </div>
           )}
+          {user?.role === 'RESTAURANT_ADMIN' && (
+            <nav aria-label="Pages" className="-mb-4 flex w-full gap-7">
+              {ADMIN_PAGES.map(({ to, label }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end
+                  className="border-b-4 border-transparent py-2.5 text-lg font-semibold text-muted hover:text-ink aria-[current=page]:border-saffron aria-[current=page]:text-ink"
+                >
+                  {label}
+                </NavLink>
+              ))}
+            </nav>
+          )}
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-5 py-10 sm:px-8">
@@ -63,7 +84,7 @@ export function Workspace<T>({ name, title, dark = false, children }: WorkspaceP
         {state.status === 'failed' && (
           <LoadFailed message={state.message} onRetry={retry} />
         )}
-        {state.status === 'ready' && children(state.data)}
+        {state.status === 'ready' && children(state.data, change)}
       </main>
     </div>
   );

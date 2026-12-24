@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { api, ApiError } from './api';
 
@@ -7,32 +7,54 @@ type State<T> =
   | { status: 'failed'; message: string }
   | { status: 'ready'; data: T };
 
-/** Loads a role's page. If the session is over, sends the person back to the login page. */
-export function useWorkspace<T>(name: string) {
+/** Sends changes to the API, then shows the page's latest data. Fails with an ApiError. */
+export type Change = (send: () => Promise<unknown>) => Promise<void>;
+
+/** Loads a page's data. If the session is over, sends the person back to the login page. */
+export function useWorkspace<T>(path: string) {
   const { endSession } = useAuth();
   const [state, setState] = useState<State<T>>({ status: 'loading' });
-  const [attempt, setAttempt] = useState(0);
+  // Answers can arrive out of order, so only the newest one is shown.
+  const newest = useRef(0);
+
+  const load = useCallback(() => {
+    const current = ++newest.current;
+    return api<T>(path)
+      .then((data) => {
+        if (current === newest.current) setState({ status: 'ready', data });
+      })
+      .catch(({ status, message }: ApiError) => {
+        if (current !== newest.current) return;
+        if (status === 401) endSession();
+        else setState({ status: 'failed', message });
+      });
+  }, [path, endSession]);
 
   useEffect(() => {
-    let active = true;
-    api<T>(`/workspaces/${name}`)
-      .then((data) => {
-        if (active) setState({ status: 'ready', data });
-      })
-      .catch((error: ApiError) => {
-        if (!active) return;
-        if (error.status === 401) endSession();
-        else setState({ status: 'failed', message: error.message });
-      });
+    const latest = newest;
+    void load();
     return () => {
-      active = false;
+      latest.current++;
     };
-  }, [name, attempt, endSession]);
+  }, [load]);
 
   const retry = useCallback(() => {
     setState({ status: 'loading' });
-    setAttempt((count) => count + 1);
-  }, []);
+    void load();
+  }, [load]);
 
-  return { state, retry };
+  const change = useCallback<Change>(
+    async (send) => {
+      try {
+        await send();
+      } catch (error) {
+        if ((error as ApiError).status === 401) endSession();
+        throw error;
+      }
+      await load();
+    },
+    [load, endSession],
+  );
+
+  return { state, retry, change };
 }

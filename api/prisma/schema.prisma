@@ -39,6 +39,7 @@ model Restaurant {
   categories Category[]
   menuItems  MenuItem[]
   tables     DiningTable[]
+  photos     DishPhoto[]
 
   @@map("restaurants")
 }
@@ -112,10 +113,32 @@ model MenuItem {
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
   /// Both columns together, so a dish cannot use another restaurant's category.
   category   Category   @relation(fields: [categoryId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+  photo      DishPhoto?
 
   @@unique([restaurantId, name])
+  /// Lets a photo reference its dish and restaurant together.
+  @@unique([id, restaurantId])
   @@index([categoryId])
   @@map("menu_items")
+}
+
+/// Photos are resized to small WebP files first, so keeping them next to the dish is simpler
+/// than a separate file store, and deleting a dish can never leave a file behind.
+model DishPhoto {
+  /// Changes with every new photo, so browsers can keep a copy of each address forever.
+  id           String   @id @default(uuid(7)) @db.Uuid
+  restaurantId String   @map("restaurant_id") @db.Uuid
+  menuItemId   String   @map("menu_item_id") @db.Uuid
+  webp         Bytes
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  menuItem   MenuItem   @relation(fields: [menuItemId, restaurantId], references: [id, restaurantId], onDelete: Cascade)
+
+  @@unique([menuItemId, restaurantId])
+  @@index([restaurantId])
+  @@map("dish_photos")
 }
 
 model DiningTable {

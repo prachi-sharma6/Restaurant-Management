@@ -7,6 +7,7 @@ import { createAuthRoutes } from './auth/routes.js';
 import { type Database, isDatabaseReady } from './db/client.js';
 import { requireAccessRules } from './http/access-rules.js';
 import { HttpError } from './http/errors.js';
+import { createMenuRoutes } from './menu/routes.js';
 import { createPlatformRoutes } from './workspaces/platform-routes.js';
 import { createRestaurantRoutes } from './workspaces/restaurant-routes.js';
 
@@ -24,6 +25,12 @@ const handleError: ErrorRequestHandler = (error, _req, res, next) => {
 
   // Express marks bad input, such as malformed JSON, with a 4xx status.
   const status = typeof error?.status === 'number' ? error.status : 500;
+  if (status === 413) {
+    res
+      .status(413)
+      .json({ error: { code: 'TOO_LARGE', message: 'This file is too large.' } });
+    return;
+  }
   if (status >= 400 && status < 500) {
     res
       .status(status)
@@ -66,6 +73,7 @@ export function createApp({ db, secureCookies }: AppOptions) {
   });
 
   app.use('/api/auth', createAuthRoutes(db, cookie));
+  app.use('/api/menu', createMenuRoutes(allow));
   app.use(
     '/api/workspaces',
     createPlatformRoutes(db, allow),

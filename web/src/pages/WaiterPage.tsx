@@ -6,7 +6,7 @@ interface WaiterData {
 
 export function WaiterPage() {
   return (
-    <Workspace<WaiterData> name="waiter" title="Tables">
+    <Workspace<WaiterData> path="/workspaces/waiter" title="Tables">
       {({ tables }) =>
         tables.length === 0 ? (
           <p className="text-lg text-muted">Your restaurant has no tables yet.</p>

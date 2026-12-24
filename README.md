@@ -2,7 +2,7 @@
 
 A restaurant platform that will connect guests, the kitchen and waiters around one live order.
 
-**Status:** in development. Staff can sign in and see a page for their role; ordering is not built yet.
+**Status:** in development. Staff can sign in and admins can manage their menu; ordering is not built yet.
 
 ## Run it locally
 
@@ -101,6 +101,19 @@ Several restaurants share one database, so staff must never reach another restau
 [The tests](api/src/db/restaurant-data.test.ts) try to read, change, delete and add data using the
 other restaurant's real ids, on every table, and then confirm that nothing changed.
 
+## Menu management
+
+Restaurant admins add, edit and delete categories and dishes, mark dishes as sold out, and upload
+photos.
+
+- **Photos are never stored as uploaded.** The API decodes each file, shrinks it to at most 1000
+  pixels and saves a new WebP image. This blocks files that only pretend to be photos and removes
+  hidden details such as GPS location.
+- **Photos live in PostgreSQL**, because they are small and are deleted together with their dish. A
+  large service would move them to file storage.
+- **[The tests](api/src/menu/menu.test.ts) attack every menu address** with another restaurant's real
+  ids, and as a waiter, the kitchen and a visitor.
+
 ## Decisions so far
 
 - **Separate web and API apps:** each can be tested and deployed on its own.
@@ -117,7 +130,8 @@ other restaurant's real ids, on every table, and then confirm that nothing chang
 - [x] Database and sample data
 - [x] Staff sign-in and roles
 - [x] Restaurant data separation
-- [ ] Menu, table and staff management
+- [x] Menu management with photos
+- [ ] Table and staff management
 - [ ] QR ordering with live kitchen and waiter screens
 - [ ] Table reservations
 - [ ] AI menu assistant

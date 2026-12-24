@@ -10,16 +10,25 @@ export class ApiError extends Error {
 
 const UNREACHABLE = 'DineFlow can’t be reached. Check your connection and try again.';
 
-export async function api<T>(path: string, init: { post?: unknown } = {}): Promise<T> {
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+  json?: unknown;
+  file?: File;
+}
+
+export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method, json, file } = options;
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
-      signal: AbortSignal.timeout(15_000),
-      ...('post' in init && {
-        method: 'POST',
+      // A photo can take a while on a slow connection.
+      signal: AbortSignal.timeout(file ? 60_000 : 15_000),
+      method: method ?? 'GET',
+      ...(json !== undefined && {
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(init.post),
+        body: JSON.stringify(json),
       }),
+      ...(file && { headers: { 'Content-Type': file.type }, body: file }),
     });
   } catch {
     throw new ApiError(0, UNREACHABLE);

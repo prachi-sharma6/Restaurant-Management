@@ -3,10 +3,8 @@ import { Navigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { ROLES } from '../auth/roles';
 import { Brand } from '../components/Brand';
+import { inputStyle } from '../components/form';
 import type { ApiError } from '../lib/api';
-
-const inputStyle =
-  'mt-1.5 block min-h-12 w-full rounded-lg border border-muted/60 bg-white px-4 text-lg';
 
 export function LoginPage() {
   const { user, sessionEnded, signIn } = useAuth();
