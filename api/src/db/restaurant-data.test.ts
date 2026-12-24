@@ -22,6 +22,8 @@ const tables: Table[] = [
   'bill',
   'order',
   'orderItem',
+  'reservation',
+  'reservationSlot',
 ];
 
 /** The tables have different types but share these operations, which is all we need here. */
@@ -89,6 +91,23 @@ beforeAll(async () => {
         pricePaise: 100,
         quantity: 1,
       },
+    });
+    const startsAt = new Date('2030-01-01T12:00:00Z');
+    const reservation = await db.reservation.create({
+      data: {
+        restaurantId,
+        tableId,
+        tableLabel: label,
+        clientKey: crypto.randomUUID(),
+        guestName: 'Guest',
+        phone: '98765 43210',
+        people: 2,
+        startsAt,
+        endsAt: new Date('2030-01-01T13:30:00Z'),
+      },
+    });
+    await db.reservationSlot.create({
+      data: { restaurantId, tableId, reservationId: reservation.id, startsAt },
     });
   }
   for (const table of tables) {

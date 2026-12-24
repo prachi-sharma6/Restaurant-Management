@@ -22,6 +22,7 @@ const ADMIN_PAGES = [
   { to: '/admin', label: 'Overview' },
   { to: '/admin/menu', label: 'Menu' },
   { to: '/admin/tables', label: 'Tables' },
+  { to: '/admin/reservations', label: 'Reservations' },
   { to: '/admin/staff', label: 'Staff' },
 ];
 
@@ -68,7 +69,10 @@ export function Workspace<T>({
             </div>
           )}
           {user?.role === 'RESTAURANT_ADMIN' && (
-            <nav aria-label="Pages" className="-mb-4 flex w-full gap-6 sm:gap-7">
+            <nav
+              aria-label="Pages"
+              className="-mb-4 flex w-full gap-6 overflow-x-auto sm:gap-7"
+            >
               {ADMIN_PAGES.map(({ to, label }) => (
                 <NavLink
                   key={to}

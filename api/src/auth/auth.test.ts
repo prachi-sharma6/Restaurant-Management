@@ -68,7 +68,11 @@ describe('Signing in', () => {
       id: expect.any(String),
       name: 'Rohan Das',
       role: 'WAITER',
-      restaurant: { id: expect.any(String), name: 'Saffron Court' },
+      restaurant: {
+        id: expect.any(String),
+        name: 'Saffron Court',
+        slug: 'saffron-court',
+      },
     });
   });
 

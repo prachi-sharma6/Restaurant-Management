@@ -9,7 +9,7 @@ const waiter = {
   role: 'WAITER',
   restaurant: { id: 'r1', name: 'Saffron Court' },
 };
-const tables = { tables: [{ id: 't1', label: 'T1', seats: 4 }] };
+const tables = { tables: [{ id: 't1', label: 'T1', seats: 4, reservations: [] }] };
 
 type Reply = { status?: number; body?: unknown };
 let replies: Record<string, Reply>;

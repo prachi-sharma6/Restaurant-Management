@@ -35,14 +35,16 @@ model Restaurant {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  users      User[]
-  categories Category[]
-  menuItems  MenuItem[]
-  tables     DiningTable[]
-  photos     DishPhoto[]
-  bills      Bill[]
-  orders     Order[]
-  orderItems OrderItem[]
+  users            User[]
+  categories       Category[]
+  menuItems        MenuItem[]
+  tables           DiningTable[]
+  photos           DishPhoto[]
+  bills            Bill[]
+  orders           Order[]
+  orderItems       OrderItem[]
+  reservations     Reservation[]
+  reservationSlots ReservationSlot[]
 
   @@map("restaurants")
 }
@@ -158,8 +160,10 @@ model DiningTable {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
-  bills      Bill[]
+  restaurant       Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  bills            Bill[]
+  reservations     Reservation[]
+  reservationSlots ReservationSlot[]
 
   @@unique([restaurantId, label])
   /// Lets a bill reference its table and restaurant together.
@@ -249,4 +253,57 @@ model OrderItem {
   @@index([restaurantId])
   @@index([orderId])
   @@map("order_items")
+}
+
+/// A table booked for a guest.
+model Reservation {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  restaurantId String    @map("restaurant_id") @db.Uuid
+  /// Empty once the table itself has been deleted.
+  tableId      String?   @map("table_id") @db.Uuid
+  tableLabel   String    @map("table_label")
+  /// The secret part of the address where the guest sees or cancels the reservation.
+  token        String    @unique @default(uuid(4)) @db.Uuid
+  /// Chosen by the guest's browser, so sending the same form twice books once.
+  clientKey    String    @map("client_key") @db.Uuid
+  guestName    String    @map("guest_name")
+  phone        String
+  people       Int
+  startsAt     DateTime  @map("starts_at") @db.Timestamptz(3)
+  endsAt       DateTime  @map("ends_at") @db.Timestamptz(3)
+  cancelledAt  DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  restaurant Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  table      DiningTable?      @relation(fields: [tableId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+  slots      ReservationSlot[]
+
+  /// Lets a slot reference its reservation and restaurant together.
+  @@unique([id, restaurantId])
+  @@unique([restaurantId, clientKey])
+  @@index([restaurantId, startsAt])
+  @@index([tableId])
+  @@map("reservations")
+}
+
+/// One half hour of one table, claimed by a reservation. The unique rule is what makes double
+/// bookings impossible. Cancelling deletes the claims, so others can book again.
+model ReservationSlot {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  restaurantId  String   @map("restaurant_id") @db.Uuid
+  reservationId String   @map("reservation_id") @db.Uuid
+  tableId       String   @map("table_id") @db.Uuid
+  startsAt      DateTime @map("starts_at") @db.Timestamptz(3)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  restaurant  Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  reservation Reservation @relation(fields: [reservationId, restaurantId], references: [id, restaurantId], onDelete: Cascade)
+  table       DiningTable @relation(fields: [tableId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+
+  @@unique([tableId, startsAt])
+  @@index([reservationId])
+  @@index([restaurantId, startsAt])
+  @@map("reservation_slots")
 }

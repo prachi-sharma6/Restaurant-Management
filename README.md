@@ -4,7 +4,7 @@
 
 A restaurant platform that will connect guests, the kitchen and waiters around one live order.
 
-**Status:** in development. Guests order from a QR code, the kitchen and waiters follow live, and waiters close the bill.
+**Status:** in development. Guests order from a QR code, the kitchen and waiters follow live, and waiters close the bill. Guests can also book a table.
 
 ## Run it locally
 
@@ -161,6 +161,27 @@ signals stay inside one API process, so several servers would need PostgreSQL `L
 [The tests](api/src/orders/orders.test.ts) cover a whole evening at one table, simultaneous orders and
 payments, and access by other tables, roles and restaurants.
 
+## Reservations
+
+Guests book at `/book/saffron-court` without an account. They pick a date, group size and time, and get
+a private page where they can cancel. Admins see every booking live, and waiters see today's on each
+table.
+
+- **Two people can never get the same table.** A visit claims three half hours of a table, and a unique
+  rule in PostgreSQL allows each half hour to be claimed once. The code first looks for a free table,
+  but that is only a guess: if someone else is faster, the database refuses and the code tries the next
+  table.
+- **Why not an exclusion constraint?** It is the usual PostgreSQL answer, but needs the `btree_gist`
+  extension, which some computers and hosts don't allow. Fixed half hours need only a unique rule.
+- **The smallest table that fits is used**, so large tables stay free for large groups.
+- **All times are Indian time**, wherever the server or the guest's phone is.
+
+[The tests](api/src/reservations/reservations.test.ts) let 40 people book the same time at the same
+moment. Exactly four get the restaurant's four tables.
+
+Not included: opening hours per restaurant (all take bookings from 12:00 to 21:00), messages to guests,
+and checking that a phone number is real. Bookings are limited to 10 an hour from one internet address.
+
 ## Testing
 
 | What                                               | How                                                                                       |
@@ -200,5 +221,5 @@ together, so a hosted server will differ.
 - [x] Table and staff management
 - [x] QR ordering with live kitchen and waiter screens
 - [x] Browser tests, automatic checks, Docker and a load test
-- [ ] Table reservations
+- [x] Table reservations
 - [ ] AI menu assistant

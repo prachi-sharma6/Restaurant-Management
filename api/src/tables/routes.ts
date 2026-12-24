@@ -52,15 +52,31 @@ export function createTableRoutes(allow: RoleGuard) {
 
   router.delete('/:id', admin, async (req, res) => {
     const id = parseId(req.params.id, noTable());
-    const { bill, diningTable } = restaurantData(res);
+    const { bill, diningTable, reservation, reservationSlot } = restaurantData(res);
     // Paid bills keep the table's name. An open one makes the database refuse the deletion.
     await bill.updateMany({
       where: { tableId: id, closedAt: { not: null } },
       data: { tableId: null },
     });
+    // The same goes for reservations: past and cancelled ones keep the name, others refuse.
+    const now = new Date();
+    await reservationSlot.deleteMany({
+      where: { tableId: id, reservation: { endsAt: { lte: now } } },
+    });
+    await reservation.updateMany({
+      where: {
+        tableId: id,
+        OR: [{ cancelledAt: { not: null } }, { endsAt: { lte: now } }],
+      },
+      data: { tableId: null },
+    });
     await explain(diningTable.delete({ where: { id } }), {
       P2003: () =>
-        new HttpError(409, 'TABLE_IN_USE', 'Close this table’s bill before deleting it.'),
+        new HttpError(
+          409,
+          'TABLE_IN_USE',
+          'Close this table’s bill and cancel its reservations before deleting it.',
+        ),
       P2025: noTable,
     });
     res.status(204).end();

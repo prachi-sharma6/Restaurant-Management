@@ -7,6 +7,7 @@ import type { Change } from '../lib/useLoaded';
 import { useNow } from '../lib/useNow';
 import { formatPrice } from '../menu/menu';
 import { minutesSince, type Order, type OrderStatus } from '../orders/orders';
+import { formatTime, peopleText } from '../reservations/format';
 import { useAction } from '../orders/useAction';
 
 interface Bill {
@@ -19,6 +20,8 @@ interface Table {
   label: string;
   seats: number;
   bill: Bill | null;
+  /** Guests who are expected today, or sitting here now. */
+  reservations: { id: string; guestName: string; people: number; startsAt: string }[];
 }
 
 const STATUS: Record<OrderStatus, string> = {
@@ -202,6 +205,18 @@ function Floor({ tables, change }: { tables: Table[]; change: Change }) {
                   : `Free, ${table.seats} ${table.seats === 1 ? 'seat' : 'seats'}`}
               </p>
             </div>
+            {table.reservations.length > 0 && (
+              <ul className="border-t border-line px-5 py-3">
+                {table.reservations.map((reservation) => (
+                  <li key={reservation.id} className="break-words">
+                    <span className="font-semibold">
+                      Reserved {formatTime(reservation.startsAt)}
+                    </span>{' '}
+                    {reservation.guestName}, {peopleText(reservation.people)}
+                  </li>
+                ))}
+              </ul>
+            )}
             {table.bill && (
               <>
                 <ul className="divide-y divide-line border-y border-line">

@@ -224,7 +224,9 @@ describe('The waiter page', () => {
     handlers = {
       'GET /auth/session': signedInAs('WAITER'),
       'GET /workspaces/waiter': () =>
-        Response.json({ tables: [{ id: 't1', label: 'T1', seats: 4, bill }] }),
+        Response.json({
+          tables: [{ id: 't1', label: 'T1', seats: 4, reservations: [], bill }],
+        }),
       'PATCH /waiter/orders/o1': done,
       'POST /waiter/bills/b1/close': done,
     };

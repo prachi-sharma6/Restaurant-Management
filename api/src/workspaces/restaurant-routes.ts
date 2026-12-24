@@ -1,14 +1,8 @@
 import { Router } from 'express';
 import { restaurantData, type RoleGuard } from '../auth/guards.js';
 import { billTotal, orderDetails } from '../orders/orders.js';
+import { DAY_MS, startOfDayInIndia } from '../reservations/times.js';
 import { sortTables } from '../tables/sort.js';
-
-const INDIA_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** Midnight in India, wherever the server runs. India has no summer time. */
-export const startOfDayInIndia = (now = Date.now()) =>
-  new Date(Math.floor((now + INDIA_OFFSET_MS) / DAY_MS) * DAY_MS - INDIA_OFFSET_MS);
 
 /**
  * What restaurant staff see first after signing in. These routes are not given the database,
@@ -42,6 +36,7 @@ export function createRestaurantRoutes(allow: RoleGuard) {
   });
 
   router.get('/waiter', allow('WAITER'), async (_req, res) => {
+    const endOfDay = new Date(startOfDayInIndia().getTime() + DAY_MS);
     const tables = await restaurantData(res).diningTable.findMany({
       select: {
         id: true,
@@ -53,6 +48,15 @@ export function createRestaurantRoutes(allow: RoleGuard) {
             id: true,
             orders: { orderBy: { number: 'asc' }, select: orderDetails },
           },
+        },
+        reservations: {
+          where: {
+            cancelledAt: null,
+            endsAt: { gt: new Date() },
+            startsAt: { lt: endOfDay },
+          },
+          orderBy: { startsAt: 'asc' },
+          select: { id: true, guestName: true, people: true, startsAt: true },
         },
       },
     });

@@ -12,6 +12,8 @@ import { createLive } from './live/live.js';
 import { createMenuRoutes } from './menu/routes.js';
 import { createGuestRoutes } from './orders/guest-routes.js';
 import { createOrderRoutes } from './orders/staff-routes.js';
+import { createBookingRoutes } from './reservations/guest-routes.js';
+import { createReservationRoutes } from './reservations/staff-routes.js';
 import { createStaffRoutes } from './staff/routes.js';
 import { createTableRoutes } from './tables/routes.js';
 import { createPlatformRoutes } from './workspaces/platform-routes.js';
@@ -101,6 +103,8 @@ export function createApp({ db, secureCookies, webRoot, trustProxy = 0 }: AppOpt
   app.use('/api/auth', createAuthRoutes(db, cookie));
   app.use('/api/menu', createMenuRoutes(allow, live));
   app.use('/api/guest', createGuestRoutes(db, live));
+  app.use('/api/booking', createBookingRoutes(db, live));
+  app.use('/api/reservations', createReservationRoutes(allow, live));
   app.use('/api', createOrderRoutes(allow, live));
   app.use('/api/tables', createTableRoutes(allow));
   app.use('/api/staff', createStaffRoutes(allow));

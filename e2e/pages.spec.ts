@@ -1,15 +1,6 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { guestAddress, openAs, phone } from './helpers.js';
+import { guestAddress, openAs, phone, problems } from './helpers.js';
 
-const problems = async (page: Page) => {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return violations.map(
-    ({ id, nodes }) => `${id}: ${nodes.map((n) => n.html).join(' ')}`,
-  );
-};
 const sideways = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
@@ -20,6 +11,7 @@ const staffPages = {
     '/admin/menu',
     '/admin/tables',
     '/admin/codes',
+    '/admin/reservations',
     '/admin/staff',
   ],
   'waiter@saffron.example.com': ['/waiter'],
@@ -48,7 +40,9 @@ for (const [device, options] of Object.entries({ phone, desktop: {} })) {
       expect(await problems(guest), 'order dialog').toEqual([]);
       await guest.getByRole('button', { name: 'Send to the kitchen' }).click();
       await expect(guest.getByText('Sent to the kitchen')).toBeVisible();
-      for (const path of [address, '/login', '/status']) await check(guest, path);
+      for (const path of [address, '/login', '/status', '/book/saffron-court']) {
+        await check(guest, path);
+      }
     });
 
     for (const [email, paths] of Object.entries(staffPages)) {

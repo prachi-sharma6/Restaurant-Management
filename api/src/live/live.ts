@@ -6,7 +6,7 @@ const HEARTBEAT_MS = 25_000;
 const MAX_STREAMS_PER_RESTAURANT = 500;
 
 export interface Change {
-  about: 'menu' | 'orders';
+  about: 'menu' | 'orders' | 'reservations';
   /** The table whose orders changed. */
   tableId?: string | null;
 }

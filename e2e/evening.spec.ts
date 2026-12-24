@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import sharp from 'sharp';
-import { guestAddress, openAs, phone } from './helpers.js';
+import { guestAddress, openAs, phone, problems } from './helpers.js';
 
 test('an order goes from a phone to the kitchen, the waiter and the bill', async ({
   browser,
@@ -85,4 +85,41 @@ test('turning an account off ends the shift at once', async ({ browser }) => {
 
   await waiter.reload();
   await expect(waiter.getByRole('heading', { name: 'Staff sign in' })).toBeVisible();
+});
+
+test('two people want the last table, and only one gets it', async ({ browser }) => {
+  // Coastal Leaf has a single largest table.
+  const open = async () => {
+    const page = await (await browser.newContext(phone)).newPage();
+    await page.goto('/book/coastal-leaf');
+    const people = page.getByLabel('How many people');
+    await people.waitFor();
+    await people.selectOption({ index: (await people.locator('option').count()) - 1 });
+    const date = page.getByLabel('Date');
+    await date.fill((await date.getAttribute('max'))!);
+    await page.getByText('7:00 pm').click();
+    await page.getByLabel('Your name').fill('Meera Iyer');
+    await page.getByLabel('Phone number').fill('98765 43210');
+    return page;
+  };
+  const [first, second] = [await open(), await open()];
+  await first.getByRole('button', { name: /^Book .*7:00 pm/ }).click();
+  await expect(
+    first.getByRole('heading', { name: 'Your table is booked' }),
+  ).toBeVisible();
+  expect(await problems(first), 'reservation page').toEqual([]);
+
+  await second.getByRole('button', { name: /^Book .*7:00 pm/ }).click();
+  await expect(second.getByRole('alert')).toContainText('has just been taken');
+  await expect(second.getByText('7:00 pm')).toBeHidden();
+
+  const admin = await openAs(browser, 'admin@coastal.example.com');
+  await admin.getByRole('link', { name: 'Reservations' }).click();
+  await expect(admin.getByText('Meera Iyer')).toBeVisible();
+
+  // The admin's page follows live when the guest cancels.
+  await first.getByRole('button', { name: 'Cancel reservation' }).click();
+  await first.getByRole('button', { name: 'Yes, cancel my reservation' }).click();
+  await expect(first.getByText('This reservation is cancelled.')).toBeVisible();
+  await expect(admin.getByText('Nobody has booked yet.')).toBeVisible();
 });

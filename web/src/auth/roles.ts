@@ -4,7 +4,7 @@ export interface User {
   id: string;
   name: string;
   role: Role;
-  restaurant: { id: string; name: string } | null;
+  restaurant: { id: string; name: string; slug: string } | null;
 }
 
 export const ROLES: Record<Role, { label: string; home: string }> = {

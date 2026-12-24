@@ -5,7 +5,7 @@ import { seedSampleData } from '../db/seed.js';
 import { clearDatabase, createTestDatabase } from '../db/test-database.js';
 import { type Attempt, type Client, clientFor, sessionCookie } from '../db/test-staff.js';
 import type { MenuItem, Role } from '../generated/prisma/client.js';
-import { startOfDayInIndia } from '../workspaces/restaurant-routes.js';
+import { startOfDayInIndia } from '../reservations/times.js';
 
 const db = createTestDatabase();
 let app: ReturnType<typeof createApp>;

@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import type { Browser, Page } from '@playwright/test';
 import { DEMO_PASSWORD } from '../api/src/db/sample-data.js';
 
@@ -24,3 +25,13 @@ export async function guestAddress(admin: Page, table: string) {
     .getByRole('link', { name: 'Open as a guest' })
     .getAttribute('href'))!;
 }
+
+/** Accessibility problems that can be found automatically. */
+export const problems = async (page: Page) => {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  return violations.map(
+    ({ id, nodes }) => `${id}: ${nodes.map((n) => n.html).join(' ')}`,
+  );
+};

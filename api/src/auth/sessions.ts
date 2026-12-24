@@ -48,7 +48,7 @@ export async function findSessionUser(db: Database, token: string) {
           id: true,
           name: true,
           role: true,
-          restaurant: { select: { id: true, name: true } },
+          restaurant: { select: { id: true, name: true, slug: true } },
         },
       },
     },
