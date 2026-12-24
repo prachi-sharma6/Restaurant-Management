@@ -6,9 +6,10 @@ import { createSessionCookie } from './auth/cookie.js';
 import { allowAnyone, createRoleGuard } from './auth/guards.js';
 import { createAuthRoutes } from './auth/routes.js';
 import { type Database, isDatabaseReady } from './db/client.js';
+import { createDemoLimits, createDemoRoutes } from './demo/routes.js';
 import { requireAccessRules } from './http/access-rules.js';
 import { HttpError } from './http/errors.js';
-import { createLive } from './live/live.js';
+import { createLive, type Live } from './live/live.js';
 import { createMenuRoutes } from './menu/routes.js';
 import { createGuestRoutes } from './orders/guest-routes.js';
 import { createOrderRoutes } from './orders/staff-routes.js';
@@ -74,14 +75,23 @@ interface AppOptions {
   /** Folder of the built web app, if this server should also serve the pages. */
   webRoot?: string;
   trustProxy?: number;
+  /** Adds one-click sign-in and the limits of the public demo. */
+  isDemo?: boolean;
+  live?: Live;
 }
 
 /** Builds the app without opening a port, so tests can use it directly. */
-export function createApp({ db, secureCookies, webRoot, trustProxy = 0 }: AppOptions) {
+export function createApp({
+  db,
+  secureCookies,
+  webRoot,
+  trustProxy = 0,
+  isDemo = false,
+  live = createLive(),
+}: AppOptions) {
   const app = express();
   const cookie = createSessionCookie({ secure: secureCookies });
   const allow = createRoleGuard(db, cookie);
-  const live = createLive();
 
   app.set('trust proxy', trustProxy);
   app.use(helmet());
@@ -101,6 +111,8 @@ export function createApp({ db, secureCookies, webRoot, trustProxy = 0 }: AppOpt
   });
 
   app.use('/api/auth', createAuthRoutes(db, cookie));
+  app.use('/api/demo', createDemoRoutes(db, cookie, isDemo));
+  if (isDemo) app.use('/api', createDemoLimits(db));
   app.use('/api/menu', createMenuRoutes(allow, live));
   app.use('/api/guest', createGuestRoutes(db, live));
   app.use('/api/booking', createBookingRoutes(db, live));

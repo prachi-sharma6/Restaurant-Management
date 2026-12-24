@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react
 import { LoadFailed, Loading } from '../components/Feedback';
 import { api, ApiError } from '../lib/api';
 import { type Auth, AuthContext } from './AuthContext';
-import type { User } from './roles';
+import type { Role, User } from './roles';
 
 type State =
   | { status: 'loading' }
@@ -39,6 +39,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ status: 'ready', user, sessionEnded: false });
   }, []);
 
+  const signInToDemo = useCallback(async (role: Role) => {
+    const { user } = await api<{ user: User }>('/demo/sign-in', {
+      method: 'POST',
+      json: { role },
+    });
+    setState({ status: 'ready', user, sessionEnded: false });
+  }, []);
+
   const signOut = useCallback(async () => {
     await api('/auth/logout', { method: 'POST' });
     setState({ status: 'ready', user: null, sessionEnded: false });
@@ -55,11 +63,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             user: state.user,
             sessionEnded: state.sessionEnded,
             signIn,
+            signInToDemo,
             signOut,
             endSession,
           }
         : null,
-    [state, signIn, signOut, endSession],
+    [state, signIn, signInToDemo, signOut, endSession],
   );
 
   if (state.status === 'failed') {

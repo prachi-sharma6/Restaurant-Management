@@ -93,7 +93,7 @@ update the proxy in `web/vite.config.ts` too.
 docker compose up --build
 ```
 
-Then open <http://localhost:8080>. This starts its own database with the sample data.
+Then open <http://localhost:8080>. This runs the [public demo](#public-demo) with its own database.
 
 ### Try each role
 
@@ -106,7 +106,7 @@ Then open <http://localhost:8080>. This starts its own database with the sample 
 
 For the second restaurant, replace `saffron` with `coastal`. All sample accounts share the
 `DEMO_PASSWORD` in [`sample-data.ts`](api/src/db/sample-data.ts). It is public on purpose and is
-set in production only if `DEMO_ACCOUNTS` is turned on, as it is for the Docker demo. The page at `/status` shows whether the API and database are connected.
+used in production only in demo mode. The page at `/status` shows whether the API and database are connected.
 
 ## Project structure
 
@@ -251,6 +251,22 @@ moment. Exactly four get the restaurant's four tables.
 Not included: opening hours per restaurant (all take bookings from 12:00 to 21:00), messages to guests,
 and checking that a phone number is real. Bookings are limited to 10 an hour from one internet address.
 
+## Public demo
+
+With `DEMO_MODE=true`, visitors open any role with one click, and all data is reset every hour.
+
+- **A reset can't delete real data.** It refuses to run, and the API refuses to start, if the database
+  holds any restaurant that isn't a sample one. Never turn it on for a restaurant you use: everything
+  except the sample data is deleted.
+- **A reset is all or nothing**, and doesn't end a visit: people stay signed in, and the sample tables
+  keep their QR codes.
+- **Strangers share it**, so photo uploads are off, the demo accounts can't be changed, and every page
+  asks visitors not to enter real details.
+- **Outside demo mode the one-click sign-in doesn't exist.** The address isn't there at all.
+
+Behind a hosting service's proxy, also set `TRUST_PROXY` to the number of proxies, usually `1`.
+Otherwise all visitors count as one person for the sign-in and booking limits.
+
 ## Testing
 
 | What                                               | How                                                                                       |
@@ -291,4 +307,6 @@ together, so a hosted server will differ.
 - [x] QR ordering with live kitchen and waiter screens
 - [x] Browser tests, automatic checks, Docker and a load test
 - [x] Table reservations
+- [x] Demo mode with one-click sign-in and hourly reset
+- [ ] Public demo online
 - [ ] AI menu assistant

@@ -11,8 +11,8 @@ interface SampleRestaurant {
 }
 
 /**
- * Lets you try every role on your own computer. It is public on purpose, so the seed never
- * sets it in production.
+ * Lets you try every role on your own computer. It is public on purpose, so
+ * production uses it only in demo mode.
  */
 export const DEMO_PASSWORD = 'dineflow-local-demo';
 
@@ -117,3 +117,8 @@ export const sampleRestaurants: SampleRestaurant[] = [
     ],
   },
 ];
+
+export const sampleEmails = [
+  superAdmin,
+  ...sampleRestaurants.flatMap(({ staff }) => staff),
+].map(({ email }) => email);

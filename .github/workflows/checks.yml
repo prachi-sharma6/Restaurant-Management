@@ -56,15 +56,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Start everything
-        run: docker compose up --build --detach --wait database app
-      - name: Add the sample data
-        run: docker compose run --rm sample-data
+        run: docker compose up --build --detach --wait
       - name: Check that the pages, the API and sign-in work
         run: |
           curl --fail --silent --show-error http://localhost:8080/kitchen | grep '<title>DineFlow'
           curl --fail --silent --show-error http://localhost:8080/api/health
-          password=$(sed -n "s/^export const DEMO_PASSWORD = '\(.*\)';/\1/p" api/src/db/sample-data.ts)
-          curl --fail --silent --show-error http://localhost:8080/api/auth/login \
-            --json "{\"email\":\"kitchen@saffron.example.com\",\"password\":\"$password\"}"
+          curl --fail --silent --show-error http://localhost:8080/api/demo/sign-in \
+            --json '{"role":"KITCHEN"}' | grep 'Saffron Court'
       - if: failure()
         run: docker compose logs

@@ -21,11 +21,10 @@ describe('Settings', () => {
   it('gives out demo passwords in production only when asked to', () => {
     const production = { ...required, NODE_ENV: 'production' };
     expect(readConfig(required).demoPasswords).toBe(true);
+    expect(readConfig(required).isDemo).toBe(false);
     expect(readConfig(production).demoPasswords).toBe(false);
-    expect(readConfig({ ...production, DEMO_ACCOUNTS: 'false' }).demoPasswords).toBe(
-      false,
-    );
-    expect(readConfig({ ...production, DEMO_ACCOUNTS: 'true' }).demoPasswords).toBe(true);
+    expect(readConfig({ ...production, DEMO_MODE: 'false' }).demoPasswords).toBe(false);
+    expect(readConfig({ ...production, DEMO_MODE: 'true' }).demoPasswords).toBe(true);
   });
 
   it('names the setting that is invalid', () => {

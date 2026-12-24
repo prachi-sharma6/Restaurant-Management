@@ -1,10 +1,21 @@
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { createDatabase } from './db/client.js';
+import { startDemoResets } from './demo/reset.js';
+import { createLive } from './live/live.js';
 
-const { port, databaseUrl, isProduction, webRoot, trustProxy } = loadConfig();
+const { port, databaseUrl, isProduction, isDemo, webRoot, trustProxy } = loadConfig();
 const db = createDatabase(databaseUrl);
-const app = createApp({ db, secureCookies: isProduction, webRoot, trustProxy });
+const live = createLive();
+if (isDemo) await startDemoResets(db, live);
+const app = createApp({
+  db,
+  secureCookies: isProduction,
+  webRoot,
+  trustProxy,
+  isDemo,
+  live,
+});
 
 const server = app.listen(port, (error) => {
   if (error) {

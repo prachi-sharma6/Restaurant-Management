@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { type Request, type Response, Router } from 'express';
 import { z } from 'zod';
 import type { Database } from '../db/client.js';
 import { HttpError } from '../http/errors.js';
@@ -15,6 +15,23 @@ const credentialsSchema = z.object({
 
 // Checked when no account matches, so a wrong email takes as long as a wrong password.
 const unusedHash = hashPassword('no account has this password');
+
+/** Starts a session for someone who may sign in, and ends the one this browser had before. */
+export async function signIn(
+  db: Database,
+  cookie: SessionCookie,
+  req: Request,
+  res: Response,
+  userId: string,
+  checkedAt = new Date(),
+) {
+  const previousToken = cookie.read(req);
+  if (previousToken) await endSession(db, previousToken);
+
+  const token = await startSession(db, userId, checkedAt);
+  cookie.write(res, token);
+  return findSessionUser(db, token);
+}
 
 export function createAuthRoutes(db: Database, cookie: SessionCookie) {
   const router = Router();
@@ -49,12 +66,7 @@ export function createAuthRoutes(db: Database, cookie: SessionCookie) {
       );
     }
 
-    const previousToken = cookie.read(req);
-    if (previousToken) await endSession(db, previousToken);
-
-    const token = await startSession(db, account.id, checkedAt);
-    cookie.write(res, token);
-    res.json({ user: await findSessionUser(db, token) });
+    res.json({ user: await signIn(db, cookie, req, res, account.id, checkedAt) });
   });
 
   router.post('/logout', allowAnyone, async (req, res) => {

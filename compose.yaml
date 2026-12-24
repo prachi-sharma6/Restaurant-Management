@@ -1,5 +1,5 @@
 # The whole project with one command, for trying it out: docker compose up --build
-# The database is reachable only by the app, and the demo passwords are public on purpose.
+# This is the public demo: anyone can sign in with one click, and all data is reset every hour.
 services:
   database:
     image: postgres:17-alpine
@@ -19,23 +19,11 @@ services:
     build: .
     environment:
       DATABASE_URL: postgresql://dineflow:local-demo-only@database:5432/dineflow
-      DEMO_ACCOUNTS: 'true'
+      DEMO_MODE: 'true'
     ports:
       - '127.0.0.1:8080:8080'
     depends_on:
       database:
-        condition: service_healthy
-
-  sample-data:
-    build: .
-    command: ['node', 'api/dist/db/run-seed.js']
-    environment:
-      DATABASE_URL: postgresql://dineflow:local-demo-only@database:5432/dineflow
-      DEMO_ACCOUNTS: 'true'
-    healthcheck:
-      disable: true
-    depends_on:
-      app:
         condition: service_healthy
 
 volumes:
