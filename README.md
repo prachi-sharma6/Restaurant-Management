@@ -86,6 +86,21 @@ PostgreSQL enforces the important rules itself, so they hold even if the applica
 - **Roles are checked by the API**, not only by the pages. The restaurant always comes from the
   signed-in account, never from the browser.
 
+## Restaurant data separation
+
+Several restaurants share one database, so staff must never reach another restaurant's data.
+
+- **One way in.** Staff routes are not given the database. They get
+  [`forRestaurant`](api/src/db/restaurant-data.ts), which limits every query to the signed-in
+  person's restaurant. A feature that forgets to filter is still safe.
+- **Refuses what it does not know.** Unknown operations, writes through relations and moving a row to
+  another restaurant are errors.
+- **No hints.** Another restaurant's id behaves exactly like an id that does not exist.
+- **No unprotected routes.** The API does not start if a route has no access rule.
+
+[The tests](api/src/db/restaurant-data.test.ts) try to read, change, delete and add data using the
+other restaurant's real ids, on every table, and then confirm that nothing changed.
+
 ## Decisions so far
 
 - **Separate web and API apps:** each can be tested and deployed on its own.
@@ -101,7 +116,8 @@ PostgreSQL enforces the important rules itself, so they hold even if the applica
 - [x] Project setup
 - [x] Database and sample data
 - [x] Staff sign-in and roles
-- [ ] Restaurant data separation, menu, table and staff management
+- [x] Restaurant data separation
+- [ ] Menu, table and staff management
 - [ ] QR ordering with live kitchen and waiter screens
 - [ ] Table reservations
 - [ ] AI menu assistant

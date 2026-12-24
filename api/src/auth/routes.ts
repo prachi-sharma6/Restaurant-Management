@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Database } from '../db/client.js';
 import { HttpError } from '../http/errors.js';
 import type { SessionCookie } from './cookie.js';
+import { allowAnyone } from './guards.js';
 import { createLoginLimits } from './login-limits.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { endSession, findSessionUser, startSession } from './sessions.js';
@@ -18,12 +19,12 @@ const unusedHash = hashPassword('no account has this password');
 export function createAuthRoutes(db: Database, cookie: SessionCookie) {
   const router = Router();
 
-  router.get('/session', async (req, res) => {
+  router.get('/session', allowAnyone, async (req, res) => {
     const token = cookie.read(req);
     res.json({ user: token ? await findSessionUser(db, token) : null });
   });
 
-  router.post('/login', ...createLoginLimits(), async (req, res) => {
+  router.post('/login', allowAnyone, ...createLoginLimits(), async (req, res) => {
     const input = credentialsSchema.safeParse(req.body);
     if (!input.success) {
       throw new HttpError(400, 'BAD_REQUEST', 'Enter your email and password.');
@@ -55,7 +56,7 @@ export function createAuthRoutes(db: Database, cookie: SessionCookie) {
     res.json({ user: await findSessionUser(db, token) });
   });
 
-  router.post('/logout', async (req, res) => {
+  router.post('/logout', allowAnyone, async (req, res) => {
     const token = cookie.read(req);
     if (token) await endSession(db, token);
     cookie.clear(res);

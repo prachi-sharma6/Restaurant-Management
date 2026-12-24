@@ -2,11 +2,13 @@ import cookieParser from 'cookie-parser';
 import express, { type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
 import { createSessionCookie } from './auth/cookie.js';
-import { createRoleGuard } from './auth/guards.js';
+import { allowAnyone, createRoleGuard } from './auth/guards.js';
 import { createAuthRoutes } from './auth/routes.js';
 import { type Database, isDatabaseReady } from './db/client.js';
+import { requireAccessRules } from './http/access-rules.js';
 import { HttpError } from './http/errors.js';
-import { createWorkspaceRoutes } from './workspaces/routes.js';
+import { createPlatformRoutes } from './workspaces/platform-routes.js';
+import { createRestaurantRoutes } from './workspaces/restaurant-routes.js';
 
 const handleError: ErrorRequestHandler = (error, _req, res, next) => {
   if (res.headersSent) {
@@ -45,6 +47,7 @@ interface AppOptions {
 export function createApp({ db, secureCookies }: AppOptions) {
   const app = express();
   const cookie = createSessionCookie({ secure: secureCookies });
+  const allow = createRoleGuard(db, cookie);
 
   app.use(helmet());
   // Answers depend on who is asking, so browsers must not keep copies.
@@ -55,7 +58,7 @@ export function createApp({ db, secureCookies }: AppOptions) {
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 
-  app.get('/api/health', async (_req, res) => {
+  app.get('/api/health', allowAnyone, async (_req, res) => {
     const databaseReady = await isDatabaseReady(db);
     res
       .status(databaseReady ? 200 : 503)
@@ -63,13 +66,19 @@ export function createApp({ db, secureCookies }: AppOptions) {
   });
 
   app.use('/api/auth', createAuthRoutes(db, cookie));
-  app.use('/api/workspaces', createWorkspaceRoutes(db, createRoleGuard(db, cookie)));
+  app.use(
+    '/api/workspaces',
+    createPlatformRoutes(db, allow),
+    createRestaurantRoutes(allow),
+  );
 
   app.use(() => {
     throw new HttpError(404, 'NOT_FOUND', 'This address does not exist.');
   });
 
   app.use(handleError);
+
+  requireAccessRules(app);
 
   return app;
 }
