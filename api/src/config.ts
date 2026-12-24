@@ -1,0 +1,30 @@
+import { existsSync } from 'node:fs';
+import { z } from 'zod';
+
+const port = z.coerce.number().int().min(1).max(65535);
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    API_PORT: port.optional(),
+    PORT: port.optional(),
+  })
+  .transform((env) => ({
+    nodeEnv: env.NODE_ENV,
+    // Hosting services set PORT. In development it may belong to the web app, so ignore it.
+    port: env.API_PORT ?? (env.NODE_ENV === 'production' ? env.PORT : undefined) ?? 4000,
+  }));
+
+export function readConfig(env: NodeJS.ProcessEnv) {
+  const result = envSchema.safeParse(env);
+  if (!result.success) {
+    // Stop at startup with a readable reason instead of failing later on a request.
+    throw new Error(`Invalid environment settings:\n${z.prettifyError(result.error)}`);
+  }
+  return result.data;
+}
+
+export function loadConfig() {
+  if (existsSync('.env')) process.loadEnvFile('.env');
+  return readConfig(process.env);
+}

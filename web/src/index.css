@@ -1,0 +1,38 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/figtree';
+
+@theme {
+  --font-display: 'Bricolage Grotesque Variable', sans-serif;
+  --font-sans: 'Figtree Variable', sans-serif;
+
+  --color-paper: #faf6ee;
+  --color-surface: #fffdf9;
+  --color-ink: #1b2a24;
+  --color-muted: #56645d;
+  --color-line: #ddd5c5;
+  --color-leaf: #123f31;
+  --color-leaf-soft: #dcebe2;
+  --color-saffron: #f2a922;
+  --color-saffron-soft: #fdeecb;
+  --color-chili: #a4301d;
+  --color-chili-soft: #fae0d9;
+}
+
+@layer base {
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-3 outline-leaf;
+  }
+}
+
+/* The torn lower edge of a printed kitchen ticket. */
+@utility ticket-edge {
+  height: 10px;
+  background:
+    linear-gradient(135deg, var(--color-surface) 50%, transparent 50%) 0 0 / 14px 10px,
+    linear-gradient(225deg, var(--color-surface) 50%, transparent 50%) 0 0 / 14px 10px;
+}
