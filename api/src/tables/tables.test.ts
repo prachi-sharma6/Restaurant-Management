@@ -1,12 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
-import { createDatabase } from '../db/client.js';
 import { seedSampleData } from '../db/seed.js';
-import { clearDatabase, testDatabaseUrl } from '../db/test-database.js';
+import { clearDatabase, createTestDatabase } from '../db/test-database.js';
 import { type Attempt, type Client, clientFor, sessionCookie } from '../db/test-staff.js';
 import type { Role } from '../generated/prisma/client.js';
 
-const db = createDatabase(testDatabaseUrl());
+const db = createTestDatabase();
 const app = createApp({ db, secureCookies: false });
 const signIn = async (slug: string, role: Role = 'RESTAURANT_ADMIN') =>
   clientFor(app, '/api/tables', await sessionCookie(db, slug, role));
@@ -15,6 +14,7 @@ interface Table {
   id: string;
   label: string;
   seats: number;
+  qrToken: string;
 }
 const tablesOf = async (client: Client) =>
   (await client('get', '')).body.tables as Table[];
@@ -45,6 +45,7 @@ describe('Tables', () => {
       id: added.body.id,
       label: 'T10',
       seats: 6,
+      qrToken: expect.any(String),
     });
     expect((await a('delete', path)).status).toBe(204);
     expect(await tablesOf(a)).toEqual(tablesA);

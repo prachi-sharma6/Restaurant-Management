@@ -31,8 +31,11 @@
 
 /* The torn lower edge of a printed kitchen ticket. */
 @utility ticket-edge {
-  height: 10px;
-  background:
-    linear-gradient(135deg, var(--color-surface) 50%, transparent 50%) 0 0 / 14px 10px,
-    linear-gradient(225deg, var(--color-surface) 50%, transparent 50%) 0 0 / 14px 10px;
+  height: 7px;
+  background: conic-gradient(
+      from -45deg at bottom,
+      var(--color-surface) 90deg,
+      transparent 0
+    )
+    0 0 / 14px 7px;
 }

@@ -1,17 +1,22 @@
 import { type Role, ROLES } from '../auth/roles';
+import { formatPrice } from '../menu/menu';
 import { Workspace } from '../components/Workspace';
 
 interface AdminData {
   dishes: number;
   tables: number;
+  billsToday: number;
+  salesTodayPaise: number;
   staff: { id: string; name: string; role: Role; isActive: boolean }[];
 }
 
-function Figure({ label, value }: { label: string; value: number }) {
+function Figure({ label, value }: { label: string; value: string | number }) {
   return (
     <div>
       <dt className="text-lg text-muted">{label}</dt>
-      <dd className="font-display text-5xl font-bold text-leaf tabular-nums">{value}</dd>
+      <dd className="font-display text-4xl font-bold break-words text-leaf sm:text-5xl tabular-nums">
+        {value}
+      </dd>
     </div>
   );
 }
@@ -19,9 +24,11 @@ function Figure({ label, value }: { label: string; value: number }) {
 export function AdminPage() {
   return (
     <Workspace<AdminData> path="/workspaces/admin" title="Overview">
-      {({ dishes, tables, staff }) => (
+      {({ dishes, tables, staff, billsToday, salesTodayPaise }) => (
         <div className="grid gap-12 lg:grid-cols-[1fr_1.6fr]">
-          <dl className="flex gap-12 lg:flex-col lg:gap-8">
+          <dl className="grid grid-cols-2 content-start gap-8 lg:grid-cols-1">
+            <Figure label="Sales today" value={formatPrice(salesTodayPaise)} />
+            <Figure label="Bills paid today" value={billsToday} />
             <Figure label="Dishes on the menu" value={dishes} />
             <Figure label="Tables" value={tables} />
           </dl>

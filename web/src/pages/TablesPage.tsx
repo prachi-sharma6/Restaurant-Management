@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { EditDialog } from '../components/EditDialog';
 import { inputStyle, primaryButton, quietButton } from '../components/form';
 import { Workspace } from '../components/Workspace';
 import { api } from '../lib/api';
-import type { Change } from '../lib/useWorkspace';
+import type { Change } from '../lib/useLoaded';
 
 interface Table {
   id: string;
@@ -99,13 +100,19 @@ function Tables({ tables, change }: { tables: Table[]; change: Change }) {
           ))}
         </ul>
       )}
-      <button
-        type="button"
-        onClick={() => setEditing({})}
-        className={`${primaryButton} mt-8`}
-      >
-        Add table
-      </button>
+      <div className="mt-8 flex flex-wrap items-center gap-5">
+        <button type="button" onClick={() => setEditing({})} className={primaryButton}>
+          Add table
+        </button>
+        {tables.length > 0 && (
+          <Link
+            to="/admin/codes"
+            className="inline-flex min-h-11 items-center text-lg font-semibold text-leaf underline underline-offset-4"
+          >
+            Print QR codes
+          </Link>
+        )}
+      </div>
       {editing && (
         <TableDialog
           table={editing.table}

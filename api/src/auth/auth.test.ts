@@ -1,13 +1,12 @@
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
-import { createDatabase } from '../db/client.js';
 import { DEMO_PASSWORD } from '../db/sample-data.js';
 import { seedSampleData } from '../db/seed.js';
-import { clearDatabase, testDatabaseUrl } from '../db/test-database.js';
+import { clearDatabase, createTestDatabase } from '../db/test-database.js';
 import { hashPassword, verifyPassword } from './password.js';
 
-const db = createDatabase(testDatabaseUrl());
+const db = createTestDatabase();
 let app: ReturnType<typeof createApp>;
 
 const WAITER = 'waiter@saffron.example.com';

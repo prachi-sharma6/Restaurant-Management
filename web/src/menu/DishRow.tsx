@@ -1,29 +1,10 @@
 import { useState } from 'react';
+import { DietMark } from '../components/DietMark';
 import { quietButton } from '../components/form';
 import { Switch } from '../components/Switch';
 import { api } from '../lib/api';
-import type { Change } from '../lib/useWorkspace';
-import { type Diet, DIETS, type Dish, formatPrice } from './menu';
-
-const DIET_COLOURS: Record<Diet, string> = {
-  VEG: 'text-[#1c7c3c]',
-  EGG: 'text-[#b27a00]',
-  NON_VEG: 'text-chili',
-};
-
-/** The square-and-dot mark used on food in India, always with its name for screen readers. */
-function DietMark({ diet }: { diet: Diet }) {
-  return (
-    <span
-      role="img"
-      aria-label={DIETS[diet]}
-      title={DIETS[diet]}
-      className={`inline-grid size-4.5 shrink-0 place-items-center border-2 border-current ${DIET_COLOURS[diet]}`}
-    >
-      <span className="size-2 rounded-full bg-current" />
-    </span>
-  );
-}
+import type { Change } from '../lib/useLoaded';
+import { type Dish, formatPrice } from './menu';
 
 interface DishRowProps {
   dish: Dish;

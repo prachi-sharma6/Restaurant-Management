@@ -3,12 +3,11 @@ import sharp from 'sharp';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { startSession } from '../auth/sessions.js';
-import { createDatabase } from '../db/client.js';
 import { seedSampleData } from '../db/seed.js';
-import { clearDatabase, testDatabaseUrl } from '../db/test-database.js';
+import { clearDatabase, createTestDatabase } from '../db/test-database.js';
 import type { Role } from '../generated/prisma/client.js';
 
-const db = createDatabase(testDatabaseUrl());
+const db = createTestDatabase();
 const app = createApp({ db, secureCookies: false });
 
 interface Dish {

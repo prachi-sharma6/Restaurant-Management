@@ -4,6 +4,8 @@ import { restaurantData, type RoleGuard } from '../auth/guards.js';
 import { Diet } from '../generated/prisma/client.js';
 import { explain, HttpError } from '../http/errors.js';
 import { parseBody, parseId, text } from '../http/input.js';
+import type { Live } from '../live/live.js';
+import { noPhoto, readMenu, sendPhoto } from './menu.js';
 import { toDishPhoto } from './photo.js';
 
 const categorySchema = z.strictObject({ name: text(60).min(1) });
@@ -29,7 +31,6 @@ const DISH_HELP = 'Check the dish: it needs a name, a price, a food type and a c
 const noCategory = () =>
   new HttpError(404, 'NOT_FOUND', 'This category no longer exists.');
 const noDish = () => new HttpError(404, 'NOT_FOUND', 'This dish no longer exists.');
-const noPhoto = () => new HttpError(404, 'NOT_FOUND', 'This photo no longer exists.');
 
 const categoryErrors = {
   P2002: () => new HttpError(409, 'NAME_TAKEN', 'You already have this category.'),
@@ -45,40 +46,25 @@ const dishErrors = {
  * Menu management for restaurant admins. These routes are not given the database, only their
  * own restaurant's data, so an id from another restaurant is simply not found.
  */
-export function createMenuRoutes(allow: RoleGuard) {
+export function createMenuRoutes(allow: RoleGuard, live: Live) {
   const router = Router();
+
+  // Every successful change here reaches the guests who have the menu open.
+  router.use((req, res, next) => {
+    if (req.method !== 'GET') {
+      res.on('finish', () => {
+        if (res.statusCode < 300) {
+          live.publish(restaurantData(res).restaurantId, { about: 'menu' });
+        }
+      });
+    }
+    next();
+  });
+
   const admin = allow('RESTAURANT_ADMIN');
 
   router.get('/', admin, async (_req, res) => {
-    const categories = await restaurantData(res).category.findMany({
-      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-      select: {
-        id: true,
-        name: true,
-        menuItems: {
-          orderBy: { name: 'asc' },
-          select: {
-            id: true,
-            categoryId: true,
-            name: true,
-            description: true,
-            pricePaise: true,
-            diet: true,
-            isAvailable: true,
-            photo: { select: { id: true } },
-          },
-        },
-      },
-    });
-    res.json({
-      categories: categories.map(({ menuItems, ...category }) => ({
-        ...category,
-        dishes: menuItems.map(({ photo, ...dish }) => ({
-          ...dish,
-          photoId: photo?.id ?? null,
-        })),
-      })),
-    });
+    res.json({ categories: await readMenu(restaurantData(res)) });
   });
 
   router.post('/categories', admin, async (req, res) => {
@@ -178,12 +164,7 @@ export function createMenuRoutes(allow: RoleGuard) {
   });
 
   router.get('/photos/:id', admin, async (req, res) => {
-    const id = parseId(req.params.id, noPhoto());
-    const photo = await restaurantData(res).dishPhoto.findUnique({ where: { id } });
-    if (!photo) throw noPhoto();
-    // A new photo gets a new address, so this one never changes.
-    res.set('Cache-Control', 'private, max-age=31536000, immutable');
-    res.type('image/webp').send(Buffer.from(photo.webp));
+    await sendPhoto(restaurantData(res), req.params.id, res);
   });
 
   return router;

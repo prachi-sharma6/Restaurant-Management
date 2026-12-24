@@ -8,7 +8,20 @@ const COLUMNS: Record<string, object> = {
   MenuItem: Prisma.MenuItemScalarFieldEnum,
   DishPhoto: Prisma.DishPhotoScalarFieldEnum,
   DiningTable: Prisma.DiningTableScalarFieldEnum,
+  Bill: Prisma.BillScalarFieldEnum,
+  Order: Prisma.OrderScalarFieldEnum,
+  OrderItem: Prisma.OrderItemScalarFieldEnum,
 };
+
+type TableName =
+  | 'user'
+  | 'category'
+  | 'menuItem'
+  | 'dishPhoto'
+  | 'diningTable'
+  | 'bill'
+  | 'order'
+  | 'orderItem';
 
 const FILTERED = new Set([
   'findUnique',
@@ -104,14 +117,26 @@ export function forRestaurant(db: Database, restaurantId: string) {
   });
 
   // Raw SQL and tables without a restaurant are left out on purpose.
+  type Tables = Pick<typeof scoped, TableName>;
+  const pick = (client: Tables): Tables => ({
+    user: client.user,
+    category: client.category,
+    menuItem: client.menuItem,
+    dishPhoto: client.dishPhoto,
+    diningTable: client.diningTable,
+    bill: client.bill,
+    order: client.order,
+    orderItem: client.orderItem,
+  });
+
   return {
     restaurantId,
-    user: scoped.user,
-    category: scoped.category,
-    menuItem: scoped.menuItem,
-    dishPhoto: scoped.dishPhoto,
-    diningTable: scoped.diningTable,
+    ...pick(scoped),
+    /** Saves everything or nothing. The same limits apply inside. */
+    transaction: <T>(work: (tables: Tables) => Promise<T>) =>
+      scoped.$transaction((tx) => work(pick(tx))),
   };
 }
 
 export type RestaurantData = ReturnType<typeof forRestaurant>;
+export type RestaurantTables = Pick<RestaurantData, TableName>;

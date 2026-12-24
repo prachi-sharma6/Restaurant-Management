@@ -18,5 +18,7 @@ const server = app.listen(port, (error) => {
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     server.close(() => void db.$disconnect().finally(() => process.exit(0)));
+    // Live pages stay connected for hours, so end them. They reconnect by themselves.
+    setTimeout(() => server.closeAllConnections(), 2_000).unref();
   });
 }

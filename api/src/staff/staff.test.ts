@@ -1,13 +1,12 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { findSessionUser, startSession } from '../auth/sessions.js';
-import { createDatabase } from '../db/client.js';
 import { seedSampleData } from '../db/seed.js';
-import { clearDatabase, testDatabaseUrl } from '../db/test-database.js';
+import { clearDatabase, createTestDatabase } from '../db/test-database.js';
 import { type Attempt, type Client, clientFor, sessionCookie } from '../db/test-staff.js';
 import type { Role } from '../generated/prisma/client.js';
 
-const db = createDatabase(testDatabaseUrl());
+const db = createTestDatabase();
 let app: ReturnType<typeof createApp>;
 const signIn = async (slug: string, role: Role = 'RESTAURANT_ADMIN') =>
   clientFor(app, '/api/staff', await sessionCookie(db, slug, role));

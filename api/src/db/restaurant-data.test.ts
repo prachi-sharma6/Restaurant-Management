@@ -2,15 +2,27 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { startSession } from '../auth/sessions.js';
-import { createDatabase } from './client.js';
-import { forRestaurant, type RestaurantData } from './restaurant-data.js';
+import {
+  forRestaurant,
+  type RestaurantData,
+  type RestaurantTables,
+} from './restaurant-data.js';
 import { seedSampleData } from './seed.js';
-import { clearDatabase, testDatabaseUrl } from './test-database.js';
+import { clearDatabase, createTestDatabase } from './test-database.js';
 
-const db = createDatabase(testDatabaseUrl());
+const db = createTestDatabase();
 
-type Table = Exclude<keyof RestaurantData, 'restaurantId'>;
-const tables: Table[] = ['user', 'category', 'menuItem', 'dishPhoto', 'diningTable'];
+type Table = keyof RestaurantTables;
+const tables: Table[] = [
+  'user',
+  'category',
+  'menuItem',
+  'dishPhoto',
+  'diningTable',
+  'bill',
+  'order',
+  'orderItem',
+];
 
 /** The tables have different types but share these operations, which is all we need here. */
 type Row = Record<string, unknown> & { id: string; restaurantId: string };
@@ -50,6 +62,33 @@ beforeAll(async () => {
         menuItemId: id,
         webp: new Uint8Array([1]),
       })),
+    });
+  }
+  // Two tables with a bill and an order each, in both restaurants.
+  const diningTables = await db.diningTable.findMany({ orderBy: { label: 'asc' } });
+  for (const { id: tableId, restaurantId, label } of [idA, idB].flatMap((id) =>
+    diningTables.filter((table) => table.restaurantId === id).slice(0, 2),
+  )) {
+    const bill = await db.bill.create({
+      data: { restaurantId, tableId, openTableId: tableId, tableLabel: label },
+    });
+    const order = await db.order.create({
+      data: {
+        restaurantId,
+        billId: bill.id,
+        number: 1,
+        clientKey: crypto.randomUUID(),
+      },
+    });
+    await db.orderItem.create({
+      data: {
+        restaurantId,
+        orderId: order.id,
+        name: 'Tea',
+        diet: 'VEG',
+        pricePaise: 100,
+        quantity: 1,
+      },
     });
   }
   for (const table of tables) {
@@ -179,13 +218,34 @@ describe('Restaurant data', () => {
     expect(await everythingInB()).toEqual(before);
   });
 
+  it('keeps the same limits inside a transaction, and undoes it when it fails', async () => {
+    const before = await everythingInB();
+    const where = { id: rowB.diningTable.id };
+    await dataA.transaction(async (tx) => {
+      expect(await tx.diningTable.findUnique({ where })).toBeNull();
+      expect(await tx.diningTable.updateMany({ data: { seats: 3 } })).toEqual({
+        count: 4,
+      });
+    });
+    await expect(
+      dataA.transaction(async (tx) => {
+        await tx.diningTable.updateMany({ data: { seats: 9 } });
+        await tx.diningTable.delete({ where });
+      }),
+    ).rejects.toMatchObject({ code: 'P2025' });
+    expect(await dataA.diningTable.count({ where: { seats: 3 } })).toBe(4);
+    expect(await everythingInB()).toEqual(before);
+  });
+
   it('refuses to work without a restaurant', () => {
     expect(() => forRestaurant(db, '')).toThrow(/needs a restaurant/);
     expect(() => forRestaurant(db, undefined as unknown as string)).toThrow();
   });
 
   it('does not offer raw SQL or tables that belong to no restaurant', () => {
-    expect(Object.keys(dataA).sort()).toEqual([...tables, 'restaurantId'].sort());
+    expect(Object.keys(dataA).sort()).toEqual(
+      [...tables, 'restaurantId', 'transaction'].sort(),
+    );
   });
 });
 

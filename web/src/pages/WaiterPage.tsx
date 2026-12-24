@@ -1,31 +1,251 @@
+import { useState } from 'react';
+import { Dialog } from '../components/Dialog';
+import { dangerButton, primaryButton, quietButton } from '../components/form';
 import { Workspace } from '../components/Workspace';
+import { api } from '../lib/api';
+import type { Change } from '../lib/useLoaded';
+import { useNow } from '../lib/useNow';
+import { formatPrice } from '../menu/menu';
+import { minutesSince, type Order, type OrderStatus } from '../orders/orders';
+import { useAction } from '../orders/useAction';
 
-interface WaiterData {
-  tables: { id: string; label: string; seats: number }[];
+interface Bill {
+  id: string;
+  orders: Order[];
+  totalPaise: number;
+}
+interface Table {
+  id: string;
+  label: string;
+  seats: number;
+  bill: Bill | null;
+}
+
+const STATUS: Record<OrderStatus, string> = {
+  NEW: 'Waiting for the kitchen',
+  PREPARING: 'Cooking',
+  READY: 'Ready to serve',
+  SERVED: 'Served',
+  CANCELLED: 'Cancelled',
+};
+const PAYMENTS = { UPI: 'UPI', CARD: 'Card', CASH: 'Cash' };
+
+const isFinished = ({ status }: Order) => status === 'SERVED' || status === 'CANCELLED';
+
+function OrderRow({ order, now, change }: { order: Order; now: number; change: Change }) {
+  const { busy, error, run } = useAction();
+  const [confirming, setConfirming] = useState(false);
+  const isReady = order.status === 'READY';
+
+  const setStatus = (status: OrderStatus) =>
+    run(() =>
+      change(() =>
+        api(`/waiter/orders/${order.id}`, { method: 'PATCH', json: { status } }),
+      ),
+    );
+
+  return (
+    <li className={`px-5 py-4 ${isReady ? 'bg-saffron-soft' : ''}`}>
+      <p className="flex flex-wrap justify-between gap-x-4">
+        <span className="font-semibold">{STATUS[order.status]}</span>
+        {!isFinished(order) && (
+          <span className="text-muted tabular-nums">
+            {minutesSince(order.createdAt, now)} min
+          </span>
+        )}
+      </p>
+      <ul className={`mt-1 ${order.status === 'CANCELLED' ? 'line-through' : ''}`}>
+        {order.items.map((item) => (
+          <li key={item.id} className="break-words">
+            {item.quantity} × {item.name}
+          </li>
+        ))}
+      </ul>
+      {order.note && <p className="mt-1 break-words text-muted">Note: {order.note}</p>}
+      {error && (
+        <p role="alert" className="mt-2 text-chili">
+          {error}
+        </p>
+      )}
+      {!isFinished(order) && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {isReady && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setStatus('SERVED')}
+              className={primaryButton}
+            >
+              Mark as served
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => (confirming ? setStatus('CANCELLED') : setConfirming(true))}
+            className={dangerButton}
+          >
+            {confirming ? 'Yes, cancel this order' : 'Cancel order'}
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+interface PaymentDialogProps {
+  table: Table;
+  bill: Bill;
+  change: Change;
+  onClose: () => void;
+}
+
+function PaymentDialog({ table, bill, change, onClose }: PaymentDialogProps) {
+  const { busy, error, run } = useAction();
+  const [method, setMethod] = useState('');
+  const isFree = bill.totalPaise === 0;
+  const items = bill.orders
+    .filter(({ status }) => status === 'SERVED')
+    .flatMap((order) => order.items);
+
+  const close = () =>
+    run(async () => {
+      const json = {
+        totalPaise: bill.totalPaise,
+        paymentMethod: isFree ? null : method,
+      };
+      await change(() => api(`/waiter/bills/${bill.id}/close`, { method: 'POST', json }));
+      onClose();
+    });
+
+  return (
+    <Dialog title={`Bill for ${table.label}`} busy={busy} onClose={onClose}>
+      <ul className="mt-5 text-lg">
+        {items.map((item) => (
+          <li key={item.id} className="flex justify-between gap-4 py-1">
+            <span className="min-w-0 break-words">
+              {item.quantity} × {item.name}
+            </span>
+            <span className="tabular-nums">
+              {formatPrice(item.quantity * item.pricePaise)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 flex justify-between border-t-2 border-ink pt-3 font-display text-2xl font-bold">
+        Total <span className="tabular-nums">{formatPrice(bill.totalPaise)}</span>
+      </p>
+      {!isFree && (
+        <fieldset className="mt-5">
+          <legend className="font-semibold">Paid by</legend>
+          <div className="mt-1.5 flex flex-wrap gap-x-6">
+            {Object.entries(PAYMENTS).map(([value, label]) => (
+              <label key={value} className="flex min-h-11 items-center gap-2.5 text-lg">
+                <input
+                  type="radio"
+                  name="method"
+                  checked={method === value}
+                  onChange={() => setMethod(value)}
+                  className="size-5 accent-leaf"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {error && (
+        <p role="alert" className="mt-5 rounded-lg bg-chili-soft p-4 text-chili">
+          {error}
+        </p>
+      )}
+      <div className="mt-7 flex flex-wrap gap-3">
+        <button
+          type="button"
+          disabled={busy || (!isFree && !method)}
+          onClick={close}
+          className={primaryButton}
+        >
+          {isFree ? 'Close bill' : 'Payment received'}
+        </button>
+        <button type="button" disabled={busy} onClick={onClose} className={quietButton}>
+          Back
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+function Floor({ tables, change }: { tables: Table[]; change: Change }) {
+  const now = useNow();
+  const [payingId, setPayingId] = useState('');
+  const paying = tables.find(({ id }) => id === payingId);
+
+  if (tables.length === 0) {
+    return <p className="text-lg text-muted">Your restaurant has no tables yet.</p>;
+  }
+  return (
+    <>
+      <ul className="grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {tables.map((table) => (
+          <li
+            key={table.id}
+            className="overflow-hidden rounded-xl border border-line bg-surface"
+          >
+            <div className="flex items-baseline justify-between gap-4 px-5 py-4">
+              <h2 className="min-w-0 font-display text-3xl font-bold break-words text-leaf">
+                {table.label}
+              </h2>
+              <p className="shrink-0 text-muted">
+                {table.bill
+                  ? formatPrice(table.bill.totalPaise)
+                  : `Free, ${table.seats} ${table.seats === 1 ? 'seat' : 'seats'}`}
+              </p>
+            </div>
+            {table.bill && (
+              <>
+                <ul className="divide-y divide-line border-y border-line">
+                  {table.bill.orders.map((order) => (
+                    <OrderRow key={order.id} order={order} now={now} change={change} />
+                  ))}
+                </ul>
+                <div className="p-5">
+                  {table.bill.orders.every(isFinished) ? (
+                    <button
+                      type="button"
+                      onClick={() => setPayingId(table.id)}
+                      aria-label={`Bill for ${table.label}`}
+                      className={quietButton}
+                    >
+                      Bill and payment
+                    </button>
+                  ) : (
+                    <p className="text-muted">
+                      The bill opens when everything is served.
+                    </p>
+                  )}
+                </div>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {paying?.bill && (
+        <PaymentDialog
+          table={paying}
+          bill={paying.bill}
+          change={change}
+          onClose={() => setPayingId('')}
+        />
+      )}
+    </>
+  );
 }
 
 export function WaiterPage() {
   return (
-    <Workspace<WaiterData> path="/workspaces/waiter" title="Tables">
-      {({ tables }) =>
-        tables.length === 0 ? (
-          <p className="text-lg text-muted">Your restaurant has no tables yet.</p>
-        ) : (
-          <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-            {tables.map((table) => (
-              <li
-                key={table.id}
-                className="rounded-xl border border-line bg-surface px-5 py-6"
-              >
-                <p className="font-display text-3xl font-bold text-leaf">{table.label}</p>
-                <p className="mt-1 text-lg text-muted">
-                  {table.seats} {table.seats === 1 ? 'seat' : 'seats'}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )
-      }
+    <Workspace<{ tables: Table[] }> path="/workspaces/waiter" live="/live" title="Tables">
+      {({ tables }, change) => <Floor tables={tables} change={change} />}
     </Workspace>
   );
 }

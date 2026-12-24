@@ -3,13 +3,15 @@ import { NavLink } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { ROLES } from '../auth/roles';
 import type { ApiError } from '../lib/api';
-import { type Change, useWorkspace } from '../lib/useWorkspace';
+import { type Change, useLoaded } from '../lib/useLoaded';
 import { Brand } from './Brand';
 import { LoadFailed, Loading } from './Feedback';
 
 interface WorkspaceProps<T> {
   /** Where the API serves this page's data. */
   path: string;
+  /** An address that signals changes, for pages that stay open. */
+  live?: string;
   title: string;
   /** The kitchen uses a dark screen that is easy to read from a distance. */
   dark?: boolean;
@@ -24,9 +26,18 @@ const ADMIN_PAGES = [
 ];
 
 /** The frame around every signed-in page: who you are, where you work, and signing out. */
-export function Workspace<T>({ path, title, dark = false, children }: WorkspaceProps<T>) {
-  const { user, signOut } = useAuth();
-  const { state, retry, change } = useWorkspace<T>(path);
+export function Workspace<T>({
+  path,
+  live,
+  title,
+  dark = false,
+  children,
+}: WorkspaceProps<T>) {
+  const { user, signOut, endSession } = useAuth();
+  const { state, retry, change } = useLoaded<T>(path, {
+    live,
+    onSignedOut: endSession,
+  });
   const [signOutError, setSignOutError] = useState('');
 
   const leave = () => {
@@ -37,7 +48,7 @@ export function Workspace<T>({ path, title, dark = false, children }: WorkspaceP
   return (
     <div className={`min-h-dvh ${dark ? 'bg-leaf text-white' : ''}`}>
       <header
-        className={`border-b ${dark ? 'border-white/20' : 'border-line bg-surface'}`}
+        className={`border-b print:hidden ${dark ? 'border-white/20' : 'border-line bg-surface'}`}
       >
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4 sm:px-8">
           <Brand />
@@ -78,8 +89,16 @@ export function Workspace<T>({ path, title, dark = false, children }: WorkspaceP
             You are still signed in. {signOutError}
           </p>
         )}
+        {state.status === 'ready' && state.offline && (
+          <p
+            role="alert"
+            className="mb-6 rounded-lg bg-saffron p-4 text-lg font-semibold text-ink"
+          >
+            No connection. This may be out of date.
+          </p>
+        )}
         {user?.restaurant && <p className="text-lg opacity-75">{user.restaurant.name}</p>}
-        <h1 className="mb-8 font-display text-4xl font-bold tracking-tight sm:text-5xl">
+        <h1 className="mb-8 print:hidden font-display text-4xl font-bold tracking-tight sm:text-5xl">
           {title}
         </h1>
         {state.status === 'loading' && <Loading />}

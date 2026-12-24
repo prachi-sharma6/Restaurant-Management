@@ -5,7 +5,7 @@ import { inputStyle, primaryButton, quietButton } from '../components/form';
 import { Switch } from '../components/Switch';
 import { Workspace } from '../components/Workspace';
 import { api } from '../lib/api';
-import type { Change } from '../lib/useWorkspace';
+import type { Change } from '../lib/useLoaded';
 
 interface Person {
   id: string;

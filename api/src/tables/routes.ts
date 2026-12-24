@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { restaurantData, type RoleGuard } from '../auth/guards.js';
 import { explain, HttpError } from '../http/errors.js';
 import { parseBody, parseId, text } from '../http/input.js';
+import { sortTables } from './sort.js';
 
 const tableSchema = z.strictObject({
   label: text(20).min(1),
@@ -24,11 +25,9 @@ export function createTableRoutes(allow: RoleGuard) {
 
   router.get('/', admin, async (_req, res) => {
     const tables = await restaurantData(res).diningTable.findMany({
-      select: { id: true, label: true, seats: true },
+      select: { id: true, label: true, seats: true, qrToken: true },
     });
-    // T10 belongs after T2, which plain text order gets wrong.
-    tables.sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
-    res.json({ tables });
+    res.json({ tables: sortTables(tables) });
   });
 
   router.post('/', admin, async (req, res) => {
@@ -53,7 +52,28 @@ export function createTableRoutes(allow: RoleGuard) {
 
   router.delete('/:id', admin, async (req, res) => {
     const id = parseId(req.params.id, noTable());
-    await explain(restaurantData(res).diningTable.delete({ where: { id } }), errors);
+    const { bill, diningTable } = restaurantData(res);
+    // Paid bills keep the table's name. An open one makes the database refuse the deletion.
+    await bill.updateMany({
+      where: { tableId: id, closedAt: { not: null } },
+      data: { tableId: null },
+    });
+    await explain(diningTable.delete({ where: { id } }), {
+      P2003: () =>
+        new HttpError(409, 'TABLE_IN_USE', 'Close this table’s bill before deleting it.'),
+      P2025: noTable,
+    });
+    res.status(204).end();
+  });
+
+  /** Ends the old QR code, for example after someone shared a photo of it. */
+  router.post('/:id/new-code', admin, async (req, res) => {
+    const id = parseId(req.params.id, noTable());
+    const data = { qrToken: crypto.randomUUID() };
+    await explain(
+      restaurantData(res).diningTable.update({ where: { id }, data }),
+      errors,
+    );
     res.status(204).end();
   });
 

@@ -2,9 +2,9 @@ import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { createDatabase } from './db/client.js';
-import { testDatabaseUrl } from './db/test-database.js';
+import { createTestDatabase } from './db/test-database.js';
 
-const db = createDatabase(testDatabaseUrl());
+const db = createTestDatabase();
 const offlineDb = createDatabase('postgresql://nobody:x@127.0.0.1:1/none');
 const app = createApp({ db, secureCookies: false });
 

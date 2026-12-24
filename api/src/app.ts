@@ -7,7 +7,10 @@ import { createAuthRoutes } from './auth/routes.js';
 import { type Database, isDatabaseReady } from './db/client.js';
 import { requireAccessRules } from './http/access-rules.js';
 import { HttpError } from './http/errors.js';
+import { createLive } from './live/live.js';
 import { createMenuRoutes } from './menu/routes.js';
+import { createGuestRoutes } from './orders/guest-routes.js';
+import { createOrderRoutes } from './orders/staff-routes.js';
 import { createStaffRoutes } from './staff/routes.js';
 import { createTableRoutes } from './tables/routes.js';
 import { createPlatformRoutes } from './workspaces/platform-routes.js';
@@ -57,6 +60,7 @@ export function createApp({ db, secureCookies }: AppOptions) {
   const app = express();
   const cookie = createSessionCookie({ secure: secureCookies });
   const allow = createRoleGuard(db, cookie);
+  const live = createLive();
 
   app.use(helmet());
   // Answers depend on who is asking, so browsers must not keep copies.
@@ -75,7 +79,9 @@ export function createApp({ db, secureCookies }: AppOptions) {
   });
 
   app.use('/api/auth', createAuthRoutes(db, cookie));
-  app.use('/api/menu', createMenuRoutes(allow));
+  app.use('/api/menu', createMenuRoutes(allow, live));
+  app.use('/api/guest', createGuestRoutes(db, live));
+  app.use('/api', createOrderRoutes(allow, live));
   app.use('/api/tables', createTableRoutes(allow));
   app.use('/api/staff', createStaffRoutes(allow));
   app.use(

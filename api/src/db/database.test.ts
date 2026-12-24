@@ -2,9 +2,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Restaurant } from '../generated/prisma/client.js';
 import { createDatabase, isDatabaseReady } from './client.js';
 import { seedSampleData } from './seed.js';
-import { clearDatabase, testDatabaseUrl } from './test-database.js';
+import { clearDatabase, createTestDatabase } from './test-database.js';
 
-const db = createDatabase(testDatabaseUrl());
+const db = createTestDatabase();
 
 const clear = () => clearDatabase(db);
 

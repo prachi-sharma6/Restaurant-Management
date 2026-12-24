@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { primaryButton, quietButton } from '../components/form';
 import { Workspace } from '../components/Workspace';
-import type { Change } from '../lib/useWorkspace';
+import type { Change } from '../lib/useLoaded';
 import { CategoryDialog } from '../menu/CategoryDialog';
 import { DishDialog } from '../menu/DishDialog';
 import { DishRow } from '../menu/DishRow';

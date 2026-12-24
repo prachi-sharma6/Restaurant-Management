@@ -1,5 +1,14 @@
 import { Router } from 'express';
 import { restaurantData, type RoleGuard } from '../auth/guards.js';
+import { billTotal, orderDetails } from '../orders/orders.js';
+import { sortTables } from '../tables/sort.js';
+
+const INDIA_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Midnight in India, wherever the server runs. India has no summer time. */
+export const startOfDayInIndia = (now = Date.now()) =>
+  new Date(Math.floor((now + INDIA_OFFSET_MS) / DAY_MS) * DAY_MS - INDIA_OFFSET_MS);
 
 /**
  * What restaurant staff see first after signing in. These routes are not given the database,
@@ -10,42 +19,59 @@ export function createRestaurantRoutes(allow: RoleGuard) {
 
   router.get('/admin', allow('RESTAURANT_ADMIN'), async (_req, res) => {
     const data = restaurantData(res);
-    const [dishes, tables, staff] = await Promise.all([
+    const [dishes, tables, staff, today] = await Promise.all([
       data.menuItem.count(),
       data.diningTable.count(),
       data.user.findMany({
         orderBy: { name: 'asc' },
         select: { id: true, name: true, role: true, isActive: true },
       }),
+      data.bill.aggregate({
+        where: { closedAt: { gte: startOfDayInIndia() } },
+        _sum: { totalPaise: true },
+        _count: true,
+      }),
     ]);
-    res.json({ dishes, tables, staff });
+    res.json({
+      dishes,
+      tables,
+      staff,
+      billsToday: today._count,
+      salesTodayPaise: today._sum.totalPaise ?? 0,
+    });
   });
 
   router.get('/waiter', allow('WAITER'), async (_req, res) => {
     const tables = await restaurantData(res).diningTable.findMany({
-      orderBy: { label: 'asc' },
-      select: { id: true, label: true, seats: true },
-    });
-    res.json({ tables });
-  });
-
-  router.get('/kitchen', allow('KITCHEN'), async (_req, res) => {
-    const categories = await restaurantData(res).category.findMany({
-      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
       select: {
         id: true,
-        name: true,
-        menuItems: {
-          orderBy: { name: 'asc' },
-          select: { id: true, name: true, diet: true, isAvailable: true },
+        label: true,
+        seats: true,
+        bills: {
+          where: { closedAt: null },
+          select: {
+            id: true,
+            orders: { orderBy: { number: 'asc' }, select: orderDetails },
+          },
         },
       },
     });
     res.json({
-      categories: categories.map(({ menuItems, ...category }) => ({
-        ...category,
-        dishes: menuItems,
+      tables: sortTables(tables).map(({ bills: [bill], ...table }) => ({
+        ...table,
+        bill: bill ? { ...bill, totalPaise: billTotal(bill.orders) } : null,
       })),
+    });
+  });
+
+  router.get('/kitchen', allow('KITCHEN'), async (_req, res) => {
+    const orders = await restaurantData(res).order.findMany({
+      where: { status: { in: ['NEW', 'PREPARING', 'READY'] } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { ...orderDetails, bill: { select: { tableLabel: true } } },
+    });
+    res.json({
+      orders: orders.map(({ bill, ...order }) => ({ ...order, table: bill.tableLabel })),
     });
   });
 

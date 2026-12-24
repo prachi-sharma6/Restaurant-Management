@@ -2,7 +2,7 @@
 
 A restaurant platform that will connect guests, the kitchen and waiters around one live order.
 
-**Status:** in development. Staff can sign in and admins can manage their menu, tables and staff; ordering is not built yet.
+**Status:** in development. Guests order from a QR code, the kitchen and waiters follow live, and waiters close the bill.
 
 ## Run it locally
 
@@ -124,6 +124,31 @@ photos.
 - An email can belong to only one account on the whole platform, so adding staff can reveal that an
   email is already in use. Sending invitations by email would avoid this.
 
+## Ordering
+
+A guest scans the code on their table, orders without an account and follows the order. The kitchen
+cooks it, a waiter serves it, takes the payment and closes the bill. To try it, sign in as the
+restaurant admin, open Tables, then Print QR codes, then Open as a guest. Use a second browser for
+the kitchen.
+
+- **One order is saved once.** The guest's browser gives each order a key, so a retry after a lost
+  connection, or six identical requests at once, still make one order.
+- **An order can't slip onto a bill that is being paid.** Ordering and paying both lock the bill
+  first. The order either gets on before the payment is refused, or starts a new bill.
+- **Prices come from the database.** The guest sends the total they saw. If a price changed, they are
+  asked to check it. Names and prices are copied, so old bills never change.
+- **Live updates carry no data.** Server-sent events only say that something changed, and the page
+  loads it again through the normal checked routes. Pages also check every 30 seconds, and keep the
+  last orders on screen if the connection drops.
+- **A table code is the guest's key.** It is random, shows only that table's open bill, limits how
+  often a table can order, and can be replaced if someone shares it.
+
+Not included: taxes, splitting a bill and online payment. The waiter records how guests paid. Live
+signals stay inside one API process, so several servers would need PostgreSQL `LISTEN/NOTIFY`.
+
+[The tests](api/src/orders/orders.test.ts) cover a whole evening at one table, simultaneous orders and
+payments, and access by other tables, roles and restaurants.
+
 ## Decisions so far
 
 - **Separate web and API apps:** each can be tested and deployed on its own.
@@ -142,6 +167,6 @@ photos.
 - [x] Restaurant data separation
 - [x] Menu management with photos
 - [x] Table and staff management
-- [ ] QR ordering with live kitchen and waiter screens
+- [x] QR ordering with live kitchen and waiter screens
 - [ ] Table reservations
 - [ ] AI menu assistant

@@ -1,0 +1,236 @@
+import type { RestaurantData, RestaurantTables } from '../db/restaurant-data.js';
+import {
+  type OrderStatus,
+  type PaymentMethod,
+  Prisma,
+} from '../generated/prisma/client.js';
+import { HttpError } from '../http/errors.js';
+
+export interface NewOrder {
+  clientKey: string;
+  note: string;
+  /** What the guest saw, so nobody pays a price they did not agree to. */
+  totalPaise: number;
+  items: { dishId: string; quantity: number }[];
+}
+
+const UNFINISHED: OrderStatus[] = ['NEW', 'PREPARING', 'READY'];
+
+/** Which statuses an order may come from. */
+const COMES_FROM: Record<Exclude<OrderStatus, 'NEW'>, OrderStatus[]> = {
+  PREPARING: ['NEW'],
+  READY: ['PREPARING'],
+  SERVED: ['READY'],
+  CANCELLED: UNFINISHED,
+};
+
+export const orderDetails = {
+  id: true,
+  number: true,
+  status: true,
+  note: true,
+  createdAt: true,
+  items: {
+    orderBy: { id: 'asc' },
+    select: { id: true, name: true, diet: true, pricePaise: true, quantity: true },
+  },
+} satisfies Prisma.OrderSelect;
+
+type Priced = { pricePaise: number; quantity: number };
+export const totalOf = (items: Priced[]) =>
+  items.reduce((sum, { pricePaise, quantity }) => sum + pricePaise * quantity, 0);
+
+/** What a table owes so far. Cancelled orders are free. */
+export const billTotal = (orders: { status: OrderStatus; items: Priced[] }[]) =>
+  totalOf(orders.flatMap(({ status, items }) => (status === 'CANCELLED' ? [] : items)));
+
+const isPrismaError = (error: unknown, code: string) =>
+  error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
+
+/** Another request opened or closed the table's bill at the same moment. */
+class BillMoved extends Error {}
+
+/**
+ * Locks an open bill until the transaction ends, by writing to it. Adding an order and closing
+ * the bill both do this first, so an order can never slip onto a bill that is being paid.
+ */
+async function lockOpenBill(tx: RestaurantTables, id: string) {
+  const { count } = await tx.bill.updateMany({
+    where: { id, closedAt: null },
+    data: { updatedAt: new Date() },
+  });
+  return count === 1;
+}
+
+async function openBill(
+  tx: RestaurantTables,
+  restaurantId: string,
+  table: { id: string; label: string },
+) {
+  const current = await tx.bill.findUnique({ where: { openTableId: table.id } });
+  if (current) {
+    if (!(await lockOpenBill(tx, current.id))) throw new BillMoved();
+    return current.id;
+  }
+  const { id } = await tx.bill.create({
+    data: {
+      restaurantId,
+      tableId: table.id,
+      openTableId: table.id,
+      tableLabel: table.label,
+    },
+  });
+  return id;
+}
+
+async function addOrder(
+  tx: RestaurantTables,
+  restaurantId: string,
+  table: { id: string; label: string },
+  { clientKey, note, totalPaise, items }: NewOrder,
+) {
+  const dishes = await tx.menuItem.findMany({
+    where: { id: { in: items.map(({ dishId }) => dishId) } },
+  });
+  const byId = new Map(dishes.map((dish) => [dish.id, dish]));
+  const lines = items.map(({ dishId, quantity }) => {
+    const dish = byId.get(dishId);
+    if (!dish) {
+      throw new HttpError(
+        409,
+        'MENU_CHANGED',
+        'A dish in your order is no longer on the menu. Check your order and try again.',
+      );
+    }
+    if (!dish.isAvailable) {
+      throw new HttpError(
+        409,
+        'SOLD_OUT',
+        `${dish.name} has just sold out. Remove it to order the rest.`,
+      );
+    }
+    const { name, diet, pricePaise } = dish;
+    return { restaurantId, name, diet, pricePaise, quantity };
+  });
+  if (totalOf(lines) !== totalPaise) {
+    throw new HttpError(
+      409,
+      'MENU_CHANGED',
+      'A price has just changed. Check the new total and order again.',
+    );
+  }
+
+  const billId = await openBill(tx, restaurantId, table);
+  const number = (await tx.order.count({ where: { billId } })) + 1;
+  const { id } = await tx.order.create({
+    data: { restaurantId, billId, number, clientKey, note },
+  });
+  await tx.orderItem.createMany({
+    data: lines.map((line) => ({ ...line, orderId: id })),
+  });
+  return id;
+}
+
+/** Saves an order. The same order sent twice, even at the same moment, is saved once. */
+export async function placeOrder(
+  data: RestaurantData,
+  table: { id: string; label: string },
+  order: NewOrder,
+) {
+  const { restaurantId } = data;
+  const { clientKey } = order;
+  for (let attempt = 1; ; attempt++) {
+    const saved = await data.order.findUnique({
+      where: { restaurantId_clientKey: { restaurantId, clientKey } },
+    });
+    if (saved) return { id: saved.id, isNew: false };
+    try {
+      const id = await data.transaction((tx) => addOrder(tx, restaurantId, table, order));
+      return { id, isNew: true };
+    } catch (error) {
+      if (isPrismaError(error, 'P2003')) {
+        throw new HttpError(404, 'NOT_FOUND', 'This table no longer exists.');
+      }
+      // Two first orders for one table, or a bill closed just now: look again.
+      const canRetry = error instanceof BillMoved || isPrismaError(error, 'P2002');
+      if (!canRetry || attempt === 5) throw error;
+    }
+  }
+}
+
+/** Moves an order on. Returns the table it belongs to. */
+export async function moveOrder(
+  data: RestaurantData,
+  id: string,
+  status: Exclude<OrderStatus, 'NEW'>,
+) {
+  // One step, so two people pressing at once cannot both move it.
+  const { count } = await data.order.updateMany({
+    where: { id, status: { in: COMES_FROM[status] } },
+    data: { status },
+  });
+  const order = await data.order.findUnique({
+    where: { id },
+    select: { status: true, bill: { select: { tableId: true } } },
+  });
+  if (!order) throw new HttpError(404, 'NOT_FOUND', 'This order no longer exists.');
+  // Pressing twice, or a retry after a lost answer, is not a problem.
+  if (count === 0 && order.status !== status) {
+    throw new HttpError(
+      409,
+      'ORDER_MOVED',
+      'Someone else has already changed this order.',
+    );
+  }
+  return order.bill.tableId;
+}
+
+interface Payment {
+  /** What the waiter saw and collected. */
+  totalPaise: number;
+  paymentMethod: PaymentMethod | null;
+}
+
+/** Closes a bill once everything is served. Returns the table it belongs to. */
+export function closeBill(data: RestaurantData, id: string, payment: Payment) {
+  return data.transaction(async (tx) => {
+    if (!(await lockOpenBill(tx, id))) {
+      if (await tx.bill.findUnique({ where: { id } })) {
+        throw new HttpError(409, 'BILL_CLOSED', 'This bill is already closed.');
+      }
+      throw new HttpError(404, 'NOT_FOUND', 'This bill no longer exists.');
+    }
+    const orders = await tx.order.findMany({
+      where: { billId: id },
+      select: { status: true, items: { select: { pricePaise: true, quantity: true } } },
+    });
+    if (orders.some(({ status }) => UNFINISHED.includes(status))) {
+      throw new HttpError(
+        409,
+        'ORDERS_UNFINISHED',
+        'Serve or cancel every order before closing the bill.',
+      );
+    }
+    const totalPaise = billTotal(orders);
+    if (totalPaise !== payment.totalPaise) {
+      throw new HttpError(
+        409,
+        'TOTAL_CHANGED',
+        'The total has just changed. Check it and try again.',
+      );
+    }
+    if (totalPaise > 0 && !payment.paymentMethod) {
+      throw new HttpError(400, 'BAD_REQUEST', 'Choose how the guests paid.');
+    }
+    const { tableId } = await tx.bill.update({
+      where: { id },
+      data: {
+        closedAt: new Date(),
+        openTableId: null,
+        totalPaise,
+        paymentMethod: totalPaise > 0 ? payment.paymentMethod : null,
+      },
+    });
+    return tableId;
+  });
+}
