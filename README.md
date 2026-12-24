@@ -2,9 +2,70 @@
 
 [![Checks](https://github.com/prachi-sharma6/Restaurant-Management/actions/workflows/checks.yml/badge.svg)](https://github.com/prachi-sharma6/Restaurant-Management/actions/workflows/checks.yml)
 
-A restaurant platform that will connect guests, the kitchen and waiters around one live order.
+A restaurant platform built around one live order. Guests scan a code on their table and order without
+an account. The kitchen cooks it, a waiter serves it and closes the bill, and everyone's screen follows
+by itself.
 
-**Status:** in development. Guests order from a QR code, the kitchen and waiters follow live, and waiters close the bill. Guests can also book a table.
+![A guest's phone shows "Being cooked" while the same order is in the Cooking column of the kitchen's screen](docs/screenshots/live-order.webp)
+
+**What to look at first**
+
+- **No double bookings:** when 40 people book the same time at once, exactly the restaurant's four
+  tables are given out. [How](#reservations) · [Test](api/src/reservations/reservations.test.ts)
+- **No lost or doubled orders:** 1,000 orders, each sent twice, were saved exactly once.
+  [How](#ordering) · [Load test](e2e/load-test.ts)
+- **Restaurants can't see each other's data**, even if a new feature forgets to filter.
+  [How](#restaurant-data-separation) · [Test](api/src/db/restaurant-data.test.ts)
+- **A whole evening is tested** in separate guest, kitchen, waiter and admin browsers.
+  [Test](e2e/evening.spec.ts)
+
+| Waiter                                                                                                                     | Booking a table                                                                                                      | Menu management                                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| <img src="docs/screenshots/waiter.webp" width="220" alt="The waiter's phone highlights table T4, which is ready to serve"> | <img src="docs/screenshots/reservation.webp" width="220" alt="A guest picks a date, group size and time on a phone"> | <img src="docs/screenshots/menu.webp" width="420" alt="An admin's list of dishes with prices and on-sale switches"> |
+
+The people and restaurants in the pictures are made up.
+
+## How it works
+
+```mermaid
+flowchart LR
+  guest["Guest's phone<br/>no account"]
+  staff["Kitchen, waiter<br/>and admin screens"]
+
+  subgraph api["API: Express and TypeScript"]
+    rules["Access rule<br/>table code or staff role"]
+    data["Restaurant data<br/>limited to one restaurant"]
+    live["Live signals"]
+  end
+
+  db[("PostgreSQL<br/>rules and locks")]
+
+  guest --> rules
+  staff --> rules
+  rules --> data
+  data --> db
+  data -. "after a change" .-> live
+  live -. "something changed" .-> guest
+  live -. "something changed" .-> staff
+```
+
+One order, from the phone to the kitchen:
+
+```mermaid
+sequenceDiagram
+  participant G as Guest's phone
+  participant A as API
+  participant D as PostgreSQL
+  participant K as Kitchen screen
+  G->>A: Order with its own key and the total seen
+  A->>D: Check dishes and prices, lock the bill, save
+  D-->>A: Saved once, even if sent twice
+  A-->>G: Order received
+  A--)K: Signal: something changed
+  K->>A: Load the orders again
+  A->>D: Read this restaurant's orders only
+  A-->>K: The new order
+```
 
 ## Run it locally
 
@@ -53,19 +114,21 @@ set in production only if `DEMO_ACCOUNTS` is turned on, as it is for the Docker 
 | ------ | -------------------------------------------- |
 | `web/` | React, TypeScript, Vite, Tailwind CSS        |
 | `api/` | Express, TypeScript, Prisma, PostgreSQL, Zod |
+| `e2e/` | Browser tests, load test and screenshots     |
 
 ## Commands
 
-| Command             | What it does                                              |
-| ------------------- | --------------------------------------------------------- |
-| `npm run dev`       | Starts the web app and API together                       |
-| `npm run db:seed`   | Adds any missing sample data; never changes existing data |
-| `npm run db:studio` | Opens a page for browsing the database                    |
-| `npm test`          | Runs all tests                                            |
-| `npm run check`     | Runs formatting, lint, type, test and build checks        |
-| `npm run format`    | Formats the code                                          |
-| `npm run e2e`       | Runs the browser tests                                    |
-| `npm run load-test` | Measures ordering under load                              |
+| Command               | What it does                                              |
+| --------------------- | --------------------------------------------------------- |
+| `npm run dev`         | Starts the web app and API together                       |
+| `npm run db:seed`     | Adds any missing sample data; never changes existing data |
+| `npm run db:studio`   | Opens a page for browsing the database                    |
+| `npm test`            | Runs all tests                                            |
+| `npm run check`       | Runs formatting, lint, type, test and build checks        |
+| `npm run format`      | Formats the code                                          |
+| `npm run e2e`         | Runs the browser tests                                    |
+| `npm run load-test`   | Measures ordering under load                              |
+| `npm run screenshots` | Takes the pictures in this file again                     |
 
 ## Database design
 
@@ -76,6 +139,11 @@ erDiagram
   RESTAURANT ||--o{ MENU_ITEM : sells
   RESTAURANT ||--o{ DINING_TABLE : has
   CATEGORY ||--o{ MENU_ITEM : groups
+  DINING_TABLE ||--o{ BILL : opens
+  BILL ||--|{ ORDER : collects
+  ORDER ||--|{ ORDER_ITEM : lists
+  DINING_TABLE ||--o{ RESERVATION : "is booked by"
+  RESERVATION ||--o{ RESERVATION_SLOT : claims
 ```
 
 PostgreSQL enforces the important rules itself, so they hold even if the application has a bug:
@@ -84,6 +152,7 @@ PostgreSQL enforces the important rules itself, so they hold even if the applica
 - Prices cannot be negative, and tables have 1 to 50 seats.
 - Table labels, category names and dish names cannot repeat within one restaurant.
 - Every staff member belongs to a restaurant, except super admins, who never do.
+- A table has at most one open bill, and each of its half hours can be reserved only once.
 - A restaurant that still has data cannot be deleted.
 
 ## Sign-in and roles

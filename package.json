@@ -24,7 +24,8 @@
     "db:seed": "npm run db:seed -w api",
     "db:studio": "npm run db:studio -w api",
     "e2e": "npm run build -w web && playwright test",
-    "load-test": "npm run build -w web && tsx e2e/load-test.ts"
+    "load-test": "npm run build -w web && tsx e2e/load-test.ts",
+    "screenshots": "npm run build -w web && tsx e2e/screenshots.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
