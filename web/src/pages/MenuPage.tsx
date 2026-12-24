@@ -49,7 +49,7 @@ function Menu({ categories, change }: { categories: Category[]; change: Change }
               <button
                 type="button"
                 onClick={() => setEditing({ what: 'dish', categoryId: category.id })}
-                aria-label={`Add a dish to ${category.name}`}
+                aria-label={`Add dish to ${category.name}`}
                 className={quietButton}
               >
                 Add dish

@@ -2,9 +2,9 @@ import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { createDatabase } from './db/client.js';
 
-const { port, databaseUrl, isProduction } = loadConfig();
+const { port, databaseUrl, isProduction, webRoot, trustProxy } = loadConfig();
 const db = createDatabase(databaseUrl);
-const app = createApp({ db, secureCookies: isProduction });
+const app = createApp({ db, secureCookies: isProduction, webRoot, trustProxy });
 
 const server = app.listen(port, (error) => {
   if (error) {

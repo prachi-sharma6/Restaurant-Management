@@ -1,5 +1,7 @@
 # DineFlow
 
+[![Checks](https://github.com/prachi-sharma6/Restaurant-Management/actions/workflows/checks.yml/badge.svg)](https://github.com/prachi-sharma6/Restaurant-Management/actions/workflows/checks.yml)
+
 A restaurant platform that will connect guests, the kitchen and waiters around one live order.
 
 **Status:** in development. Guests order from a QR code, the kitchen and waiters follow live, and waiters close the bill.
@@ -24,6 +26,14 @@ settings and only applies what is new.
 Open <http://localhost:5173>. The API runs on port 4000. If you change `API_PORT` in `api/.env`,
 update the proxy in `web/vite.config.ts` too.
 
+### Or with Docker
+
+```bash
+docker compose up --build
+```
+
+Then open <http://localhost:8080>. This starts its own database with the sample data.
+
 ### Try each role
 
 | Role             | Email                         |
@@ -35,7 +45,7 @@ update the proxy in `web/vite.config.ts` too.
 
 For the second restaurant, replace `saffron` with `coastal`. All sample accounts share the
 `DEMO_PASSWORD` in [`sample-data.ts`](api/src/db/sample-data.ts). It is public on purpose and is
-never set in production. The page at `/status` shows whether the API and database are connected.
+set in production only if `DEMO_ACCOUNTS` is turned on, as it is for the Docker demo. The page at `/status` shows whether the API and database are connected.
 
 ## Project structure
 
@@ -54,6 +64,8 @@ never set in production. The page at `/status` shows whether the API and databas
 | `npm test`          | Runs all tests                                            |
 | `npm run check`     | Runs formatting, lint, type, test and build checks        |
 | `npm run format`    | Formats the code                                          |
+| `npm run e2e`       | Runs the browser tests                                    |
+| `npm run load-test` | Measures ordering under load                              |
 
 ## Database design
 
@@ -149,6 +161,25 @@ signals stay inside one API process, so several servers would need PostgreSQL `L
 [The tests](api/src/orders/orders.test.ts) cover a whole evening at one table, simultaneous orders and
 payments, and access by other tables, roles and restaurants.
 
+## Testing
+
+| What                                               | How                                                                                       |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| API and database rules                             | Vitest and Supertest against a real PostgreSQL, one schema per test worker                |
+| Pages                                              | Vitest and Testing Library                                                                |
+| Whole evening across four devices                  | [Playwright](e2e/evening.spec.ts) with separate guest, kitchen, waiter and admin browsers |
+| Accessibility (WCAG 2.2 AA rules) and phone layout | [axe on every page](e2e/pages.spec.ts), at phone and desktop size                         |
+| Load                                               | [A script](e2e/load-test.ts) that also checks the saved data                              |
+
+Automatic checks can't find every accessibility problem. GitHub Actions runs everything except the
+load test on each push, and also builds and starts the Docker version.
+
+**Load test:** 100 tables placed 1,000 orders, 50 requests at a time, with every order sent twice. All
+1,000 were saved exactly once. Placing an order took 145 to 180 ms (median) and 212 to 250 ms (95th
+percentile), at 235 to 292 requests per second. A waiting page heard about a new order within 10 ms.
+This was measured in two runs on a laptop (Intel i5-1235U) that ran the test, the API and PostgreSQL
+together, so a hosted server will differ.
+
 ## Decisions so far
 
 - **Separate web and API apps:** each can be tested and deployed on its own.
@@ -168,5 +199,6 @@ payments, and access by other tables, roles and restaurants.
 - [x] Menu management with photos
 - [x] Table and staff management
 - [x] QR ordering with live kitchen and waiter screens
+- [x] Browser tests, automatic checks, Docker and a load test
 - [ ] Table reservations
 - [ ] AI menu assistant

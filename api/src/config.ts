@@ -8,6 +8,12 @@ const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     API_PORT: port.optional(),
     PORT: port.optional(),
+    /** The built web app. Set it to serve the pages and the API from one address. */
+    WEB_ROOT: z.string().min(1).optional(),
+    /** How many proxies stand in front, so sign-in limits see real visitor addresses. */
+    TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+    /** Gives the sample staff their public demo password, even in production. */
+    DEMO_ACCOUNTS: z.stringbool().default(false),
     DATABASE_URL: z.url({
       protocol: /^postgres(ql)?$/,
       error: 'Needs a PostgreSQL address. For local development, run: npm run db:setup',
@@ -18,6 +24,9 @@ const envSchema = z
     // Hosting services set PORT. In development it may belong to the web app, so ignore it.
     port: env.API_PORT ?? (env.NODE_ENV === 'production' ? env.PORT : undefined) ?? 4000,
     databaseUrl: env.DATABASE_URL,
+    webRoot: env.WEB_ROOT,
+    trustProxy: env.TRUST_PROXY,
+    demoPasswords: env.DEMO_ACCOUNTS || env.NODE_ENV !== 'production',
   }));
 
 export function readConfig(env: NodeJS.ProcessEnv) {

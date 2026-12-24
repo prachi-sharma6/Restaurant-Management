@@ -49,7 +49,7 @@ function Code({ table, change }: { table: Table; change: Change }) {
           type="button"
           disabled={busy}
           onClick={() => (confirming ? replace() : setConfirming(true))}
-          aria-label={confirming ? undefined : `Replace the code for ${table.label}`}
+          aria-label={confirming ? undefined : `Replace code for ${table.label}`}
           className={dangerButton}
         >
           {confirming ? 'Yes, end the old code' : 'Replace code'}

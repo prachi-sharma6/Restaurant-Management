@@ -1,5 +1,6 @@
+import { join, resolve } from 'node:path';
 import cookieParser from 'cookie-parser';
-import express, { type ErrorRequestHandler } from 'express';
+import express, { type ErrorRequestHandler, type Express } from 'express';
 import helmet from 'helmet';
 import { createSessionCookie } from './auth/cookie.js';
 import { allowAnyone, createRoleGuard } from './auth/guards.js';
@@ -49,19 +50,38 @@ const handleError: ErrorRequestHandler = (error, _req, res, next) => {
     .json({ error: { code: 'INTERNAL_ERROR', message: 'Something went wrong.' } });
 };
 
+/** Serves the built pages. The web app handles its own addresses, such as /kitchen. */
+function serveWebApp(app: Express, webRoot: string) {
+  // File names in assets change with their content, so browsers can keep them.
+  app.use(
+    '/assets',
+    express.static(join(webRoot, 'assets'), { immutable: true, maxAge: '1y' }),
+  );
+  app.use(express.static(webRoot));
+  app.use((req, res, next) => {
+    const isPage = req.method === 'GET' && req.accepts('html');
+    if (!isPage || req.path.startsWith('/api') || req.path.startsWith('/assets')) next();
+    else res.sendFile(join(webRoot, 'index.html'));
+  });
+}
+
 interface AppOptions {
   db: Database;
   /** Send the session cookie over HTTPS only. Always on in production. */
   secureCookies: boolean;
+  /** Folder of the built web app, if this server should also serve the pages. */
+  webRoot?: string;
+  trustProxy?: number;
 }
 
 /** Builds the app without opening a port, so tests can use it directly. */
-export function createApp({ db, secureCookies }: AppOptions) {
+export function createApp({ db, secureCookies, webRoot, trustProxy = 0 }: AppOptions) {
   const app = express();
   const cookie = createSessionCookie({ secure: secureCookies });
   const allow = createRoleGuard(db, cookie);
   const live = createLive();
 
+  app.set('trust proxy', trustProxy);
   app.use(helmet());
   // Answers depend on who is asking, so browsers must not keep copies.
   app.use('/api', (_req, res, next) => {
@@ -89,6 +109,8 @@ export function createApp({ db, secureCookies }: AppOptions) {
     createPlatformRoutes(db, allow),
     createRestaurantRoutes(allow),
   );
+
+  if (webRoot) serveWebApp(app, resolve(webRoot));
 
   app.use(() => {
     throw new HttpError(404, 'NOT_FOUND', 'This address does not exist.');

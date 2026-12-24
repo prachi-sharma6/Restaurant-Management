@@ -1,0 +1,26 @@
+import type { Browser, Page } from '@playwright/test';
+import { DEMO_PASSWORD } from '../api/src/db/sample-data.js';
+
+export const phone = { viewport: { width: 375, height: 812 }, hasTouch: true };
+
+/** A separate browser profile, like another person's device. */
+export async function openAs(browser: Browser, email: string, options = {}) {
+  const page = await (await browser.newContext(options)).newPage();
+  await page.goto('/');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(DEMO_PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Sign out' }).waitFor();
+  return page;
+}
+
+/** The address in a table's QR code, taken from the page where admins print it. */
+export async function guestAddress(admin: Page, table: string) {
+  await admin.goto('/admin/codes');
+  const card = admin
+    .getByRole('listitem')
+    .filter({ has: admin.getByRole('heading', { name: table, exact: true }) });
+  return (await card
+    .getByRole('link', { name: 'Open as a guest' })
+    .getAttribute('href'))!;
+}

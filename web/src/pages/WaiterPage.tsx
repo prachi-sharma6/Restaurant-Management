@@ -214,7 +214,7 @@ function Floor({ tables, change }: { tables: Table[]; change: Change }) {
                     <button
                       type="button"
                       onClick={() => setPayingId(table.id)}
-                      aria-label={`Bill for ${table.label}`}
+                      aria-label={`Bill and payment for ${table.label}`}
                       className={quietButton}
                     >
                       Bill and payment

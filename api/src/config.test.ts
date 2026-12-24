@@ -18,6 +18,16 @@ describe('Settings', () => {
     expect(readConfig(env).port).toBe(4100);
   });
 
+  it('gives out demo passwords in production only when asked to', () => {
+    const production = { ...required, NODE_ENV: 'production' };
+    expect(readConfig(required).demoPasswords).toBe(true);
+    expect(readConfig(production).demoPasswords).toBe(false);
+    expect(readConfig({ ...production, DEMO_ACCOUNTS: 'false' }).demoPasswords).toBe(
+      false,
+    );
+    expect(readConfig({ ...production, DEMO_ACCOUNTS: 'true' }).demoPasswords).toBe(true);
+  });
+
   it('names the setting that is invalid', () => {
     expect(() => readConfig({ ...required, API_PORT: 'abc' })).toThrow(/API_PORT/);
   });

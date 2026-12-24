@@ -1,0 +1,10 @@
+.git
+.github
+**/node_modules
+**/dist
+**/coverage
+**/.env
+**/.env.*
+api/src/generated
+test-results
+playwright-report

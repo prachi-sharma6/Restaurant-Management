@@ -73,7 +73,7 @@ const dialogClosed = () =>
   waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
 const fillNewDish = () => {
-  press('Add a dish to Breads');
+  press('Add dish to Breads');
   type('Name', 'Garlic Naan');
   type('Price in ₹', '1.15');
   fireEvent.click(screen.getByRole('radio', { name: 'Veg' }));

@@ -233,11 +233,11 @@ describe('The waiter page', () => {
   it('serves an order, then takes the payment', async () => {
     openPage('/waiter');
     await screen.findByText('Ready to serve');
-    expect(screen.queryByRole('button', { name: 'Bill for T1' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Bill and payment for T1' })).toBeNull();
 
     bill = { ...bill!, orders: [order('SERVED')] };
     await press('Mark as served');
-    await press('Bill for T1');
+    await press('Bill and payment for T1');
     expect(screen.getByRole('button', { name: 'Payment received' })).toBeDisabled();
     fireEvent.click(screen.getByLabelText('UPI'));
     bill = null;
