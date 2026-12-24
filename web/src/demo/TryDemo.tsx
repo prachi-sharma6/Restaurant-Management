@@ -8,21 +8,33 @@ import type { Demo } from './DemoContext';
 const ROLE_ORDER: Role[] = ['KITCHEN', 'WAITER', 'RESTAURANT_ADMIN', 'SUPER_ADMIN'];
 
 /** Lets visitors of the public demo in with one click. */
-export function TryDemo({ demo }: { demo: Demo }) {
+export function TryDemo({
+  demo,
+  heading: Heading = 'h1',
+  onSignedIn,
+}: {
+  demo: Demo;
+  heading?: 'h1' | 'h2';
+  onSignedIn?: (role: Role) => void;
+}) {
+  const RolesHeading = Heading === 'h1' ? 'h2' : 'h3';
   const { signInToDemo } = useAuth();
   const { busy, error, run } = useAction();
   const [chosen, setChosen] = useState<Role>();
 
   const open = (role: Role) => {
     setChosen(role);
-    void run(() => signInToDemo(role));
+    void run(async () => {
+      await signInToDemo(role);
+      onSignedIn?.(role);
+    });
   };
 
   return (
     <section aria-labelledby="try-demo" className="mb-10 w-full">
-      <h1 id="try-demo" className="font-display text-4xl font-bold tracking-tight">
+      <Heading id="try-demo" className="font-display text-4xl font-bold tracking-tight">
         Try the demo
-      </h1>
+      </Heading>
       <p className="mt-3 text-lg">
         Order as a guest, then open the kitchen here to see your order arrive.
       </p>
@@ -46,7 +58,9 @@ export function TryDemo({ demo }: { demo: Demo }) {
           Book a table
         </a>
       </div>
-      <h2 className="mt-7 font-semibold">Open as staff, no password needed</h2>
+      <RolesHeading className="mt-7 font-semibold">
+        Open as staff, no password needed
+      </RolesHeading>
       <div className="mt-2.5 grid grid-cols-2 gap-3">
         {ROLE_ORDER.map((role) => (
           <button

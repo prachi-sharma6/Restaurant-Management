@@ -40,7 +40,7 @@ for (const [device, options] of Object.entries({ phone, desktop: {} })) {
       expect(await problems(guest), 'order dialog').toEqual([]);
       await guest.getByRole('button', { name: 'Send to the kitchen' }).click();
       await expect(guest.getByText('Sent to the kitchen')).toBeVisible();
-      for (const path of [address, '/login', '/status', '/book/saffron-court']) {
+      for (const path of [address, '/', '/login', '/status', '/book/saffron-court']) {
         await check(guest, path);
       }
     });

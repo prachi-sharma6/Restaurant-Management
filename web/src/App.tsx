@@ -3,6 +3,7 @@ import { useAuth } from './auth/AuthContext';
 import { AuthProvider } from './auth/AuthProvider';
 import { type Role, ROLES } from './auth/roles';
 import { DemoProvider } from './demo/DemoProvider';
+import { LandingPage } from './landing/LandingPage';
 import { AdminPage } from './pages/AdminPage';
 import { BookingPage } from './pages/BookingPage';
 import { CodesPage } from './pages/CodesPage';
@@ -34,11 +35,6 @@ function OnlyFor({ role }: { role: Role }) {
   return <Outlet />;
 }
 
-function Home() {
-  const { user } = useAuth();
-  return <Navigate to={user ? ROLES[user.role].home : '/login'} replace />;
-}
-
 function WithAuth() {
   return (
     <AuthProvider>
@@ -57,7 +53,7 @@ export function App() {
         <Route path="/book/:slug" element={<BookingPage />} />
         <Route path="/reservation/:token" element={<ReservationPage />} />
         <Route element={<WithAuth />}>
-          <Route index element={<Home />} />
+          <Route index element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route element={<OnlyFor role="SUPER_ADMIN" />}>
             <Route path="/platform" element={<PlatformPage />} />

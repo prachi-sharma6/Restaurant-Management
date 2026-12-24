@@ -6,6 +6,9 @@ A restaurant platform built around one live order. Guests scan a code on their t
 an account. The kitchen cooks it, a waiter serves it and closes the bill, and everyone's screen follows
 by itself.
 
+**[Try it live](https://dineflow-xy7a.onrender.com)**, with one click and no password. The free server sleeps when nobody uses it, so
+the first visit can take about a minute.
+
 ![A guest's phone shows "Being cooked" while the same order is in the Cooking column of the kitchen's screen](docs/screenshots/live-order.webp)
 
 **What to look at first**
@@ -309,5 +312,5 @@ together, so a hosted server will differ.
 - [x] Browser tests, automatic checks, Docker and a load test
 - [x] Table reservations
 - [x] Demo mode with one-click sign-in and hourly reset
-- [ ] Public demo online
+- [x] [Public demo online](https://dineflow-xy7a.onrender.com)
 - [ ] AI menu assistant

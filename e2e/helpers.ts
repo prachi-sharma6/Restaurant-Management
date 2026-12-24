@@ -7,7 +7,7 @@ export const phone = { viewport: { width: 375, height: 812 }, hasTouch: true };
 /** A separate browser profile, like another person's device. */
 export async function openAs(browser: Browser, email: string, options = {}) {
   const page = await (await browser.newContext(options)).newPage();
-  await page.goto('/');
+  await page.goto('/login');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(DEMO_PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();

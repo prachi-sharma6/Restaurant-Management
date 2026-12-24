@@ -10,7 +10,7 @@ export function MessagePage({ title, message }: { title: string; message: string
       </h1>
       <p className="mt-4 text-lg text-muted">{message}</p>
       <Link
-        to="/"
+        to="/login"
         className="mt-8 inline-flex min-h-12 items-center rounded-lg bg-leaf px-6 font-semibold text-white hover:bg-leaf/90"
       >
         Go to my page
