@@ -1,8 +1,8 @@
 import express, { Router } from 'express';
 import { z } from 'zod';
 import { restaurantData, type RoleGuard } from '../auth/guards.js';
-import { Diet, Prisma } from '../generated/prisma/client.js';
-import { HttpError } from '../http/errors.js';
+import { Diet } from '../generated/prisma/client.js';
+import { explain, HttpError } from '../http/errors.js';
 import { parseBody, parseId, text } from '../http/input.js';
 import { toDishPhoto } from './photo.js';
 
@@ -30,18 +30,6 @@ const noCategory = () =>
   new HttpError(404, 'NOT_FOUND', 'This category no longer exists.');
 const noDish = () => new HttpError(404, 'NOT_FOUND', 'This dish no longer exists.');
 const noPhoto = () => new HttpError(404, 'NOT_FOUND', 'This photo no longer exists.');
-
-/** Database errors by Prisma code, turned into something the person can act on. */
-async function explain<T>(work: Promise<T>, errors: Record<string, () => HttpError>) {
-  try {
-    return await work;
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && errors[error.code]) {
-      throw errors[error.code]!();
-    }
-    throw error;
-  }
-}
 
 const categoryErrors = {
   P2002: () => new HttpError(409, 'NAME_TAKEN', 'You already have this category.'),

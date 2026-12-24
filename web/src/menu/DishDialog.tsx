@@ -1,8 +1,8 @@
 import { useRef } from 'react';
+import { EditDialog } from '../components/EditDialog';
 import { inputStyle } from '../components/form';
 import { api } from '../lib/api';
 import type { Change } from '../lib/useWorkspace';
-import { EditDialog } from './EditDialog';
 import { type Category, DIETS, type Dish, priceToText, textToPaise } from './menu';
 
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;

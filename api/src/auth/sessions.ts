@@ -6,12 +6,22 @@ export const SESSION_HOURS = 12;
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
-export async function startSession(db: Database, userId: string) {
+/**
+ * Starts a session. `checkedAt` is when the account was read, so if the password is changed
+ * while someone signs in with the old one, their session does not count.
+ */
+export async function startSession(
+  db: Database,
+  userId: string,
+  checkedAt: Date = new Date(),
+) {
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + SESSION_HOURS * 60 * 60 * 1000);
 
   await db.session.deleteMany({ where: { expiresAt: { lte: new Date() } } });
-  await db.session.create({ data: { tokenHash: hashToken(token), userId, expiresAt } });
+  await db.session.create({
+    data: { tokenHash: hashToken(token), userId, expiresAt, createdAt: checkedAt },
+  });
   return token;
 }
 
@@ -31,8 +41,10 @@ export async function findSessionUser(db: Database, token: string) {
       user: { isActive: true },
     },
     select: {
+      createdAt: true,
       user: {
         select: {
+          signedOutAt: true,
           id: true,
           name: true,
           role: true,
@@ -41,7 +53,9 @@ export async function findSessionUser(db: Database, token: string) {
       },
     },
   });
-  return session?.user ?? null;
+  if (!session) return null;
+  const { signedOutAt, ...user } = session.user;
+  return signedOutAt && session.createdAt <= signedOutAt ? null : user;
 }
 
 export type SessionUser = NonNullable<Awaited<ReturnType<typeof findSessionUser>>>;

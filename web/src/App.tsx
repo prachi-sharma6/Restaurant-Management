@@ -8,7 +8,9 @@ import { LoginPage } from './pages/LoginPage';
 import { MenuPage } from './pages/MenuPage';
 import { MessagePage } from './pages/MessagePage';
 import { PlatformPage } from './pages/PlatformPage';
+import { StaffPage } from './pages/StaffPage';
 import { StatusPage } from './pages/StatusPage';
+import { TablesPage } from './pages/TablesPage';
 import { WaiterPage } from './pages/WaiterPage';
 
 /** Only decides what to show. The API checks the role again before it sends any data. */
@@ -53,6 +55,8 @@ export function App() {
         <Route element={<OnlyFor role="RESTAURANT_ADMIN" />}>
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/admin/menu" element={<MenuPage />} />
+          <Route path="/admin/tables" element={<TablesPage />} />
+          <Route path="/admin/staff" element={<StaffPage />} />
         </Route>
         <Route element={<OnlyFor role="WAITER" />}>
           <Route path="/waiter" element={<WaiterPage />} />

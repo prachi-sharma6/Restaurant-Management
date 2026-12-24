@@ -19,6 +19,8 @@ interface WorkspaceProps<T> {
 const ADMIN_PAGES = [
   { to: '/admin', label: 'Overview' },
   { to: '/admin/menu', label: 'Menu' },
+  { to: '/admin/tables', label: 'Tables' },
+  { to: '/admin/staff', label: 'Staff' },
 ];
 
 /** The frame around every signed-in page: who you are, where you work, and signing out. */
@@ -55,7 +57,7 @@ export function Workspace<T>({ path, title, dark = false, children }: WorkspaceP
             </div>
           )}
           {user?.role === 'RESTAURANT_ADMIN' && (
-            <nav aria-label="Pages" className="-mb-4 flex w-full gap-7">
+            <nav aria-label="Pages" className="-mb-4 flex w-full gap-6 sm:gap-7">
               {ADMIN_PAGES.map(({ to, label }) => (
                 <NavLink
                   key={to}

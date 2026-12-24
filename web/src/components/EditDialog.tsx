@@ -1,6 +1,6 @@
 import { type FormEvent, type ReactNode, useState } from 'react';
-import { Dialog } from '../components/Dialog';
-import { dangerButton, primaryButton, quietButton } from '../components/form';
+import { Dialog } from './Dialog';
+import { dangerButton, primaryButton, quietButton } from './form';
 
 interface EditDialogProps {
   title: string;

@@ -2,7 +2,7 @@
 
 A restaurant platform that will connect guests, the kitchen and waiters around one live order.
 
-**Status:** in development. Staff can sign in and admins can manage their menu; ordering is not built yet.
+**Status:** in development. Staff can sign in and admins can manage their menu, tables and staff; ordering is not built yet.
 
 ## Run it locally
 
@@ -114,6 +114,16 @@ photos.
 - **[The tests](api/src/menu/menu.test.ts) attack every menu address** with another restaurant's real
   ids, and as a waiter, the kitchen and a visitor.
 
+## Table and staff management
+
+- **Admins manage waiters and kitchen staff only.** Admin accounts can't be changed here, so nobody
+  can lock themselves out or give themselves more rights.
+- **Turning an account off or changing its password signs the person out everywhere.** Both happen in
+  one database step, so an old session can't be left behind, even if someone is signing in with the
+  old password at that moment.
+- An email can belong to only one account on the whole platform, so adding staff can reveal that an
+  email is already in use. Sending invitations by email would avoid this.
+
 ## Decisions so far
 
 - **Separate web and API apps:** each can be tested and deployed on its own.
@@ -131,7 +141,7 @@ photos.
 - [x] Staff sign-in and roles
 - [x] Restaurant data separation
 - [x] Menu management with photos
-- [ ] Table and staff management
+- [x] Table and staff management
 - [ ] QR ordering with live kitchen and waiter screens
 - [ ] Table reservations
 - [ ] AI menu assistant

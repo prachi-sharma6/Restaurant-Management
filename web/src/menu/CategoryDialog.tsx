@@ -1,7 +1,7 @@
+import { EditDialog } from '../components/EditDialog';
 import { inputStyle } from '../components/form';
 import { api } from '../lib/api';
 import type { Change } from '../lib/useWorkspace';
-import { EditDialog } from './EditDialog';
 import type { Category } from './menu';
 
 interface CategoryDialogProps {

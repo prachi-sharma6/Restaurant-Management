@@ -8,6 +8,8 @@ import { type Database, isDatabaseReady } from './db/client.js';
 import { requireAccessRules } from './http/access-rules.js';
 import { HttpError } from './http/errors.js';
 import { createMenuRoutes } from './menu/routes.js';
+import { createStaffRoutes } from './staff/routes.js';
+import { createTableRoutes } from './tables/routes.js';
 import { createPlatformRoutes } from './workspaces/platform-routes.js';
 import { createRestaurantRoutes } from './workspaces/restaurant-routes.js';
 
@@ -74,6 +76,8 @@ export function createApp({ db, secureCookies }: AppOptions) {
 
   app.use('/api/auth', createAuthRoutes(db, cookie));
   app.use('/api/menu', createMenuRoutes(allow));
+  app.use('/api/tables', createTableRoutes(allow));
+  app.use('/api/staff', createStaffRoutes(allow));
   app.use(
     '/api/workspaces',
     createPlatformRoutes(db, allow),

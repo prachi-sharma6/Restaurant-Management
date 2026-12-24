@@ -31,6 +31,7 @@ export function createAuthRoutes(db: Database, cookie: SessionCookie) {
     }
 
     const { email, password } = input.data;
+    const checkedAt = new Date();
     const account = await db.user.findUnique({
       where: { email },
       select: { id: true, passwordHash: true, isActive: true },
@@ -51,7 +52,7 @@ export function createAuthRoutes(db: Database, cookie: SessionCookie) {
     const previousToken = cookie.read(req);
     if (previousToken) await endSession(db, previousToken);
 
-    const token = await startSession(db, account.id);
+    const token = await startSession(db, account.id, checkedAt);
     cookie.write(res, token);
     res.json({ user: await findSessionUser(db, token) });
   });

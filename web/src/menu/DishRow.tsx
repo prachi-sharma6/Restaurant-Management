@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { quietButton } from '../components/form';
+import { Switch } from '../components/Switch';
 import { api } from '../lib/api';
 import type { Change } from '../lib/useWorkspace';
 import { type Diet, DIETS, type Dish, formatPrice } from './menu';
@@ -73,20 +74,14 @@ export function DishRow({ dish, change, onEdit, onError }: DishRowProps) {
         <span className="text-lg font-semibold tabular-nums sm:min-w-20 sm:text-right">
           {formatPrice(dish.pricePaise)}
         </span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={dish.isAvailable}
-          aria-label={`${dish.name} is available`}
-          disabled={busy}
-          onClick={toggle}
-          className="group flex min-h-11 items-center gap-2.5 font-semibold disabled:cursor-wait disabled:opacity-60 sm:w-32"
-        >
-          <span className="flex h-7 w-12 rounded-full bg-muted/50 p-1 group-aria-checked:justify-end group-aria-checked:bg-leaf">
-            <span className="size-5 rounded-full bg-white" />
-          </span>
-          {dish.isAvailable ? 'On sale' : 'Sold out'}
-        </button>
+        <Switch
+          label={`${dish.name} is available`}
+          on={dish.isAvailable}
+          onText="On sale"
+          offText="Sold out"
+          busy={busy}
+          onChange={toggle}
+        />
         <button
           type="button"
           onClick={onEdit}
