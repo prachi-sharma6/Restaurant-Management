@@ -1,8 +1,14 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
+import { createDatabase } from './db/client.js';
+import { testDatabaseUrl } from './db/test-database.js';
 
-const app = createApp({ isDatabaseReady: async () => true });
+const db = createDatabase(testDatabaseUrl());
+const offlineDb = createDatabase('postgresql://nobody:x@127.0.0.1:1/none');
+const app = createApp({ db, secureCookies: false });
+
+afterAll(() => Promise.all([db.$disconnect(), offlineDb.$disconnect()]));
 
 describe('API', () => {
   it('reports that it is healthy', async () => {
@@ -12,7 +18,7 @@ describe('API', () => {
   });
 
   it('answers 503 when the database is offline', async () => {
-    const res = await request(createApp({ isDatabaseReady: async () => false })).get(
+    const res = await request(createApp({ db: offlineDb, secureCookies: false })).get(
       '/api/health',
     );
     expect(res.status).toBe(503);

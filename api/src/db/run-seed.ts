@@ -2,9 +2,10 @@ import { loadConfig } from '../config.js';
 import { createDatabase } from './client.js';
 import { seedSampleData } from './seed.js';
 
-const db = createDatabase(loadConfig().databaseUrl);
+const { databaseUrl, isProduction } = loadConfig();
+const db = createDatabase(databaseUrl);
 try {
-  await seedSampleData(db);
+  await seedSampleData(db, { withDemoPasswords: !isProduction });
   const [restaurants, dishes, tables, staff] = await Promise.all([
     db.restaurant.count(),
     db.menuItem.count(),

@@ -1,10 +1,10 @@
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
-import { createDatabase, isDatabaseReady } from './db/client.js';
+import { createDatabase } from './db/client.js';
 
-const { port, databaseUrl } = loadConfig();
+const { port, databaseUrl, isProduction } = loadConfig();
 const db = createDatabase(databaseUrl);
-const app = createApp({ isDatabaseReady: () => isDatabaseReady(db) });
+const app = createApp({ db, secureCookies: isProduction });
 
 const server = app.listen(port, (error) => {
   if (error) {

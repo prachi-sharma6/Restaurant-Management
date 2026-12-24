@@ -10,6 +10,12 @@ interface SampleRestaurant {
   menu: { category: string; dishes: Dish[] }[];
 }
 
+/**
+ * Lets you try every role on your own computer. It is public on purpose, so the seed never
+ * sets it in production.
+ */
+export const DEMO_PASSWORD = 'dineflow-local-demo';
+
 /** Everyone here is fictional. example.com addresses can never receive real email. */
 export const superAdmin = { name: 'Platform Admin', email: 'super@example.com' };
 

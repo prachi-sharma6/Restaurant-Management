@@ -58,9 +58,25 @@ model User {
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   restaurant Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  sessions   Session[]
 
   @@index([restaurantId])
   @@map("users")
+}
+
+model Session {
+  /// SHA-256 of the token in the browser's cookie. Someone who reads this table still
+  /// cannot sign in with what they find.
+  tokenHash String   @id @map("token_hash")
+  userId    String   @map("user_id") @db.Uuid
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
 }
 
 model Category {

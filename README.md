@@ -2,7 +2,7 @@
 
 A restaurant platform that will connect guests, the kitchen and waiters around one live order.
 
-**Status:** in development. The foundation and database are ready; restaurant features are not built yet.
+**Status:** in development. Staff can sign in and see a page for their role; ordering is not built yet.
 
 ## Run it locally
 
@@ -18,8 +18,24 @@ npm run dev
 separate `dineflow` user, a development database, a test database, `api/.env` and the sample
 data. If PostgreSQL uses another address or admin name, set `PGHOST`, `PGPORT` or `PGUSER` first.
 
+After getting new code, run `npm install` and `npm run db:setup` again. Setup then keeps your
+settings and only applies what is new.
+
 Open <http://localhost:5173>. The API runs on port 4000. If you change `API_PORT` in `api/.env`,
 update the proxy in `web/vite.config.ts` too.
+
+### Try each role
+
+| Role             | Email                         |
+| ---------------- | ----------------------------- |
+| Super admin      | `super@example.com`           |
+| Restaurant admin | `admin@saffron.example.com`   |
+| Waiter           | `waiter@saffron.example.com`  |
+| Kitchen          | `kitchen@saffron.example.com` |
+
+For the second restaurant, replace `saffron` with `coastal`. All sample accounts share the
+`DEMO_PASSWORD` in [`sample-data.ts`](api/src/db/sample-data.ts). It is public on purpose and is
+never set in production. The page at `/status` shows whether the API and database are connected.
 
 ## Project structure
 
@@ -58,6 +74,18 @@ PostgreSQL enforces the important rules itself, so they hold even if the applica
 - Every staff member belongs to a restaurant, except super admins, who never do.
 - A restaurant that still has data cannot be deleted.
 
+## Sign-in and roles
+
+- **Passwords** are stored as salted scrypt hashes.
+- **Sessions** last 12 hours. The browser holds a random token in a cookie that page scripts
+  cannot read; the database holds only its hash.
+- **Changes apply at once.** The person is read from the database on every request, so signing
+  out, turning off an account or changing a role takes effect immediately.
+- **Guessing is limited** to 5 failures per account and address in 15 minutes, and every failure
+  gives the same message. Counts are kept in memory, so several API servers would need a shared store.
+- **Roles are checked by the API**, not only by the pages. The restaurant always comes from the
+  signed-in account, never from the browser.
+
 ## Decisions so far
 
 - **Separate web and API apps:** each can be tested and deployed on its own.
@@ -65,13 +93,15 @@ PostgreSQL enforces the important rules itself, so they hold even if the applica
 - **Settings checked at startup:** the API stops with a clear message if a setting is invalid.
 - **Prices are whole paise:** ₹249.00 is stored as `24900`, which avoids rounding errors.
 - **Tests use real PostgreSQL:** they run the real migrations in a separate `_test` database.
+- **Server sessions instead of JWTs:** a session can be ended immediately, which matters on shared restaurant devices.
 - **Secrets stay out of Git:** only `.env.example` files are committed.
 
 ## Roadmap
 
 - [x] Project setup
 - [x] Database and sample data
-- [ ] Staff login and restaurant data separation
+- [x] Staff sign-in and roles
+- [ ] Restaurant data separation, menu, table and staff management
 - [ ] QR ordering with live kitchen and waiter screens
 - [ ] Table reservations
 - [ ] AI menu assistant

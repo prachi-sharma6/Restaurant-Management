@@ -1,11 +1,17 @@
+import { hashPassword } from '../auth/password.js';
 import type { Database } from './client.js';
-import { sampleRestaurants, superAdmin } from './sample-data.js';
+import { DEMO_PASSWORD, sampleRestaurants, superAdmin } from './sample-data.js';
 
 /**
  * Adds the sample restaurants. Safe to run again: it adds what is missing and never
  * changes or deletes anything that is already there.
  */
-export async function seedSampleData(db: Database) {
+export async function seedSampleData(
+  db: Database,
+  { withDemoPasswords }: { withDemoPasswords: boolean },
+) {
+  const passwordHash = withDemoPasswords ? await hashPassword(DEMO_PASSWORD) : null;
+
   await db.$transaction(
     async (tx) => {
       await tx.user.upsert({
@@ -48,6 +54,17 @@ export async function seedSampleData(db: Database) {
             skipDuplicates: true,
           });
         }
+      }
+
+      if (passwordHash) {
+        const emails = [
+          superAdmin,
+          ...sampleRestaurants.flatMap(({ staff }) => staff),
+        ].map(({ email }) => email);
+        await tx.user.updateMany({
+          where: { email: { in: emails }, passwordHash: null },
+          data: { passwordHash },
+        });
       }
     },
     { timeout: 20_000 },

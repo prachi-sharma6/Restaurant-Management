@@ -2,12 +2,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Restaurant } from '../generated/prisma/client.js';
 import { createDatabase, isDatabaseReady } from './client.js';
 import { seedSampleData } from './seed.js';
-import { testDatabaseUrl } from './test-database.js';
+import { clearDatabase, testDatabaseUrl } from './test-database.js';
 
 const db = createDatabase(testDatabaseUrl());
 
-const clear = () =>
-  db.$executeRaw`TRUNCATE restaurants, users, categories, menu_items, dining_tables`;
+const clear = () => clearDatabase(db);
 
 afterAll(() => db.$disconnect());
 
@@ -119,11 +118,17 @@ describe('Sample data', () => {
 
   beforeAll(async () => {
     await clear();
-    await seedSampleData(db);
+    await seedSampleData(db, { withDemoPasswords: true });
   });
 
   it('creates two restaurants with staff, menus and tables', async () => {
     expect(await countAll()).toEqual([2, 7, 7, 17, 7]);
+  });
+
+  it('never gives accounts the public demo password in production', async () => {
+    await clear();
+    await seedSampleData(db, { withDemoPasswords: false });
+    expect(await db.user.count({ where: { passwordHash: { not: null } } })).toBe(0);
   });
 
   it('keeps changes and adds no copies when it runs again', async () => {
@@ -131,7 +136,7 @@ describe('Sample data', () => {
     await db.menuItem.updateMany({ where: dosa, data: { pricePaise: 15_500 } });
     const before = await countAll();
 
-    await seedSampleData(db);
+    await seedSampleData(db, { withDemoPasswords: true });
 
     expect(await countAll()).toEqual(before);
     expect((await db.menuItem.findFirstOrThrow({ where: dosa })).pricePaise).toBe(15_500);

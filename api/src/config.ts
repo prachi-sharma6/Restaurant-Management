@@ -14,7 +14,7 @@ const envSchema = z
     }),
   })
   .transform((env) => ({
-    nodeEnv: env.NODE_ENV,
+    isProduction: env.NODE_ENV === 'production',
     // Hosting services set PORT. In development it may belong to the web app, so ignore it.
     port: env.API_PORT ?? (env.NODE_ENV === 'production' ? env.PORT : undefined) ?? 4000,
     databaseUrl: env.DATABASE_URL,
