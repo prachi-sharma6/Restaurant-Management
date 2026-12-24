@@ -1,0 +1,21 @@
+# Puts the public demo online with Render's free plan. The steps are in docs/deploy.md.
+services:
+  - type: web
+    name: dineflow
+    runtime: docker
+    plan: free
+    # The closest region to India. Create the database in Singapore too.
+    region: singapore
+    healthCheckPath: /api/health
+    # A push goes online only after every check on GitHub has passed.
+    autoDeployTrigger: checksPass
+    envVars:
+      # Render asks for this once. It contains a password, so it must never be in this file.
+      - key: DATABASE_URL
+        sync: false
+      # One-click sign-in, and all data is reset every hour.
+      - key: DEMO_MODE
+        value: 'true'
+      # Proxies in front of the app. Render doesn't document the number, so check it once online.
+      - key: TRUST_PROXY
+        value: '3'

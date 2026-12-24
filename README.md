@@ -264,8 +264,9 @@ With `DEMO_MODE=true`, visitors open any role with one click, and all data is re
   asks visitors not to enter real details.
 - **Outside demo mode the one-click sign-in doesn't exist.** The address isn't there at all.
 
-Behind a hosting service's proxy, also set `TRUST_PROXY` to the number of proxies, usually `1`.
-Otherwise all visitors count as one person for the sign-in and booking limits.
+To put it online for free, follow [the deployment guide](docs/deploy.md). It uses
+[`render.yaml`](render.yaml). `TRUST_PROXY` is the number of proxies in front of the app, and the guide
+shows how to check it.
 
 ## Testing
 
