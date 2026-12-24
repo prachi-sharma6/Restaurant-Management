@@ -22,15 +22,23 @@ const handleError: ErrorRequestHandler = (error, _req, res, next) => {
     .json({ error: { code: 'INTERNAL_ERROR', message: 'Something went wrong.' } });
 };
 
+interface AppDependencies {
+  isDatabaseReady: () => Promise<boolean>;
+}
+
 /** Builds the app without opening a port, so tests can use it directly. */
-export function createApp() {
+export function createApp({ isDatabaseReady }: AppDependencies) {
   const app = express();
 
   app.use(helmet());
   app.use(express.json({ limit: '100kb' }));
 
-  app.get('/api/health', (_req, res) => {
-    res.set('Cache-Control', 'no-store').json({ status: 'ok' });
+  app.get('/api/health', async (_req, res) => {
+    const databaseReady = await isDatabaseReady();
+    res
+      .status(databaseReady ? 200 : 503)
+      .set('Cache-Control', 'no-store')
+      .json({ api: 'connected', database: databaseReady ? 'connected' : 'offline' });
   });
 
   app.use((_req, res) => {

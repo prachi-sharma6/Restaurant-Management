@@ -13,3 +13,6 @@ coverage/
 .vscode/
 .idea/
 .claude/
+
+# Created by "prisma generate" during npm install
+api/src/generated/

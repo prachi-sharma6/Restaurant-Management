@@ -1,20 +1,14 @@
-import { type ApiHealth, useApiHealth } from './lib/useApiHealth';
+import { type ServiceStatus, useHealth } from './lib/useHealth';
 
-const API_STATUS: Record<ApiHealth, { label: string; style: string }> = {
+const STATUS: Record<ServiceStatus, { label: string; style: string }> = {
   checking: { label: 'Checking', style: 'bg-saffron-soft text-ink' },
   connected: { label: 'Connected', style: 'bg-leaf-soft text-leaf' },
   offline: { label: 'Offline', style: 'bg-chili-soft text-chili' },
+  unknown: { label: 'Unknown', style: 'bg-line/50 text-muted' },
 };
 
-function StatusRow({
-  name,
-  label,
-  style,
-}: {
-  name: string;
-  label: string;
-  style: string;
-}) {
+function StatusRow({ name, status }: { name: string; status: ServiceStatus }) {
+  const { label, style } = STATUS[status];
   return (
     <div className="flex items-center justify-between gap-4 border-t border-dashed border-line py-4">
       <dt className="text-lg font-medium">{name}</dt>
@@ -24,8 +18,7 @@ function StatusRow({
 }
 
 export function App() {
-  const { health, checkAgain } = useApiHealth();
-  const api = API_STATUS[health];
+  const { health, checkAgain } = useHealth();
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -51,19 +44,26 @@ export function App() {
               System check
             </h2>
             <dl className="mt-5" aria-live="polite">
-              <StatusRow name="Web app" label="Running" style="bg-leaf-soft text-leaf" />
-              <StatusRow name="API" label={api.label} style={api.style} />
+              <StatusRow name="Web app" status="connected" />
+              <StatusRow name="API" status={health.api} />
+              <StatusRow name="Database" status={health.database} />
             </dl>
-            {health === 'offline' && (
+            {health.api === 'offline' && (
               <p className="mb-4 text-chili">
-                The API isn’t answering. Start it with <code>npm run dev</code>, then
+                The API isn’t answering. Look for an error in the terminal where you ran{' '}
+                <code>npm run dev</code>.
+              </p>
+            )}
+            {health.database === 'offline' && (
+              <p className="mb-4 text-chili">
+                The API can’t reach the database. Make sure PostgreSQL is running, then
                 check again.
               </p>
             )}
             <button
               type="button"
               onClick={checkAgain}
-              disabled={health === 'checking'}
+              disabled={health.api === 'checking'}
               className="min-h-12 w-full rounded-lg bg-leaf px-5 font-semibold text-white transition-colors hover:bg-leaf/90 disabled:cursor-wait disabled:opacity-60"
             >
               Check again

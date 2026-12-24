@@ -1,0 +1,118 @@
+// Rules Prisma cannot describe, such as "a price is never negative", are CHECK
+// constraints in the SQL migrations.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  SUPER_ADMIN
+  RESTAURANT_ADMIN
+  WAITER
+  KITCHEN
+
+  @@map("role")
+}
+
+enum Diet {
+  VEG
+  EGG
+  NON_VEG
+
+  @@map("diet")
+}
+
+model Restaurant {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String
+  /// Used in web addresses, for example "saffron-court".
+  slug      String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  users      User[]
+  categories Category[]
+  menuItems  MenuItem[]
+  tables     DiningTable[]
+
+  @@map("restaurants")
+}
+
+model User {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  /// Empty only for a super admin, who does not belong to one restaurant.
+  restaurantId String?  @map("restaurant_id") @db.Uuid
+  name         String
+  /// Always lowercase, so one person cannot register twice as A@x.com and a@x.com.
+  email        String   @unique
+  /// Empty until the person has a password. They cannot sign in before then.
+  passwordHash String?  @map("password_hash")
+  role         Role
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  restaurant Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+
+  @@index([restaurantId])
+  @@map("users")
+}
+
+model Category {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  restaurantId String   @map("restaurant_id") @db.Uuid
+  name         String
+  sortOrder    Int      @default(0) @map("sort_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  menuItems  MenuItem[]
+
+  @@unique([restaurantId, name])
+  /// Lets a dish reference its category and restaurant together.
+  @@unique([id, restaurantId])
+  @@map("categories")
+}
+
+model MenuItem {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  restaurantId String   @map("restaurant_id") @db.Uuid
+  categoryId   String   @map("category_id") @db.Uuid
+  name         String
+  description  String   @default("")
+  /// Whole paise (₹249.00 is 24900), so totals never have rounding errors.
+  pricePaise   Int      @map("price_paise")
+  diet         Diet
+  isAvailable  Boolean  @default(true) @map("is_available")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  /// Both columns together, so a dish cannot use another restaurant's category.
+  category   Category   @relation(fields: [categoryId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+
+  @@unique([restaurantId, name])
+  @@index([categoryId])
+  @@map("menu_items")
+}
+
+model DiningTable {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  restaurantId String   @map("restaurant_id") @db.Uuid
+  /// What guests and staff call it, for example "T4".
+  label        String
+  seats        Int
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+
+  @@unique([restaurantId, label])
+  @@map("dining_tables")
+}

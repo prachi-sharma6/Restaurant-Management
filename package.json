@@ -8,7 +8,7 @@
     "web"
   ],
   "engines": {
-    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+    "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
   },
   "scripts": {
     "dev": "concurrently --kill-others --names api,web --prefix-colors green,yellow \"npm run dev -w api\" \"npm run dev -w web\"",
@@ -18,7 +18,11 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build"
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
+    "db:setup": "npm run db:setup -w api",
+    "db:migrate": "npm run db:migrate -w api",
+    "db:seed": "npm run db:seed -w api",
+    "db:studio": "npm run db:studio -w api"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

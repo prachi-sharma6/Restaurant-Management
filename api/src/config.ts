@@ -8,11 +8,16 @@ const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     API_PORT: port.optional(),
     PORT: port.optional(),
+    DATABASE_URL: z.url({
+      protocol: /^postgres(ql)?$/,
+      error: 'Needs a PostgreSQL address. For local development, run: npm run db:setup',
+    }),
   })
   .transform((env) => ({
     nodeEnv: env.NODE_ENV,
     // Hosting services set PORT. In development it may belong to the web app, so ignore it.
     port: env.API_PORT ?? (env.NODE_ENV === 'production' ? env.PORT : undefined) ?? 4000,
+    databaseUrl: env.DATABASE_URL,
   }));
 
 export function readConfig(env: NodeJS.ProcessEnv) {
