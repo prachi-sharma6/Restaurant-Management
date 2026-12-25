@@ -2,6 +2,7 @@ import type { Database } from '../db/client.js';
 import { sampleEmails, sampleRestaurants, sampleStays } from '../db/sample-data.js';
 import { addSampleData, demoPasswordHash } from '../db/seed.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { addSampleBills } from './sample-bills.js';
 import type { Live } from '../live/live.js';
 import { nightsOf, toDate, today } from '../rooms/dates.js';
 import { DAY_MS } from '../reservations/times.js';
@@ -69,7 +70,7 @@ export async function resetDemoData(db: Database) {
         );
       }
 
-      await tx.$executeRaw`TRUNCATE categories, menu_items, dish_photos, bills, orders, order_items, reservations, reservation_slots, stay_nights, stays, rooms, room_types`;
+      await tx.$executeRaw`TRUNCATE categories, menu_items, dish_photos, bills, orders, order_items, reservations, reservation_slots, stay_nights, stays, rooms, room_types, billing_settings, bill_counters`;
       await tx.user.deleteMany({ where: { email: { notIn: sampleEmails } } });
       for (const { slug, tables } of sampleRestaurants) {
         const restaurant = { slug };
@@ -85,6 +86,7 @@ export async function resetDemoData(db: Database) {
       }
       await addSampleData(tx, passwordHash);
       await addSampleStays(tx);
+      await addSampleBills(tx);
     },
     { timeout: 20_000 },
   );

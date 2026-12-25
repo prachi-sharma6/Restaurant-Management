@@ -17,6 +17,8 @@ const COLUMNS: Record<string, object> = {
   Room: Prisma.RoomScalarFieldEnum,
   Stay: Prisma.StayScalarFieldEnum,
   StayNight: Prisma.StayNightScalarFieldEnum,
+  BillingSettings: Prisma.BillingSettingsScalarFieldEnum,
+  BillCounter: Prisma.BillCounterScalarFieldEnum,
 };
 
 type TableName =
@@ -33,7 +35,9 @@ type TableName =
   | 'roomType'
   | 'room'
   | 'stay'
-  | 'stayNight';
+  | 'stayNight'
+  | 'billingSettings'
+  | 'billCounter';
 
 const FILTERED = new Set([
   'findUnique',
@@ -145,6 +149,8 @@ export function forRestaurant(db: Database, restaurantId: string) {
     room: client.room,
     stay: client.stay,
     stayNight: client.stayNight,
+    billingSettings: client.billingSettings,
+    billCounter: client.billCounter,
   });
 
   return {

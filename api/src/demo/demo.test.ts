@@ -32,7 +32,14 @@ const contents = async () => ({
     select: { id: true, name: true, email: true, isActive: true },
   }),
   orders: await db.order.count(),
-  bills: await db.bill.count(),
+  bills: await db.bill.findMany({
+    orderBy: [{ restaurantId: 'asc' }, { closedAt: 'asc' }],
+    select: { financialYear: true, number: true, closedAt: true, totalPaise: true },
+  }),
+  billing: await db.billingSettings.findMany({
+    orderBy: { gstin: 'asc' },
+    select: { gstin: true, gstPercent: true, businessName: true },
+  }),
   reservations: await db.reservation.count(),
   stays: await db.stay.findMany({
     orderBy: { roomLabel: 'asc' },
@@ -40,6 +47,8 @@ const contents = async () => ({
   }),
   nights: await db.stayNight.count(),
 });
+/** What visitors ordered. The sample sales of past days are paid. */
+const visitorOrders = () => db.order.count({ where: { bill: { closedAt: null } } });
 const signIn = (role: unknown) => visitor('post', '/demo/sign-in').send({ role });
 const orderAt = async (table: string) => {
   const { id: dishId, pricePaise } = await db.menuItem.findFirstOrThrow({
@@ -165,14 +174,14 @@ describe('The hourly reset', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'Date'], now });
     await orderAt('T1');
     await startDemoResets(db, live);
-    expect(await db.order.count()).toBe(0);
+    expect(await visitorOrders()).toBe(0);
     expect(told).not.toHaveBeenCalled();
 
     for (const hour of [1, 2]) {
       await orderAt('T1');
       vi.advanceTimersByTime(hour === 1 ? HALF_HOUR : 2 * HALF_HOUR);
       await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(2 * hour), 5_000);
-      expect(await db.order.count()).toBe(0);
+      expect(await visitorOrders()).toBe(0);
     }
   });
 
@@ -196,6 +205,13 @@ describe('Resetting', () => {
       pricePaise: 1,
     });
     await admin('post', '/menu/categories').send({ name: 'Rude category' });
+    await admin('put', '/billing/settings').send({
+      businessName: 'Rude business',
+      address: '',
+      gstin: '',
+      gstPercent: 0,
+      waiterDiscountPercent: 100,
+    });
     await admin('post', '/tables').send({ label: 'Extra', seats: 9 });
     const t2 = await db.diningTable.findFirstOrThrow({
       where: { label: tables[1]!.label, restaurant: { slug: 'saffron-court' } },
@@ -258,7 +274,9 @@ describe('Resetting', () => {
     expect(orders).toHaveLength(8);
     expect(await db.menuItem.count()).toBe(17);
     expect((await orderAt('T1')).status).toBe(201);
-    const items = await db.orderItem.count();
-    expect(items).toBe(await db.order.count());
+    const items = await db.orderItem.count({
+      where: { order: { bill: { closedAt: null } } },
+    });
+    expect(items).toBe(await visitorOrders());
   });
 });

@@ -21,7 +21,8 @@ export async function addSampleData(
     update: {},
   });
 
-  for (const { name, slug, city, staff, tables, menu, roomTypes } of sampleRestaurants) {
+  for (const sample of sampleRestaurants) {
+    const { name, slug, city, billing, staff, tables, menu, roomTypes } = sample;
     const { id: restaurantId } = await tx.restaurant.upsert({
       where: { slug },
       create: { name, slug, city },
@@ -30,6 +31,10 @@ export async function addSampleData(
     // For sample restaurants from before places had a city.
     await tx.restaurant.updateMany({ where: { slug, city: '' }, data: { city } });
 
+    await tx.billingSettings.createMany({
+      data: [{ ...billing, restaurantId }],
+      skipDuplicates: true,
+    });
     await tx.user.createMany({
       data: staff.map((person) => ({ ...person, restaurantId })),
       skipDuplicates: true,

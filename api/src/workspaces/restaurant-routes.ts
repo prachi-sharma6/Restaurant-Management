@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { restaurantData, type RoleGuard } from '../auth/guards.js';
-import { billTotal, orderDetails } from '../orders/orders.js';
+import { billAmounts } from '../billing/amounts.js';
+import { readSettings } from '../billing/settings.js';
+import { billSubtotal, orderDetails } from '../orders/orders.js';
 import { DAY_MS, startOfDayInIndia } from '../reservations/times.js';
 import { sortTables } from '../tables/sort.js';
 
@@ -21,7 +23,7 @@ export function createRestaurantRoutes(allow: RoleGuard) {
         select: { id: true, name: true, role: true, isActive: true },
       }),
       data.bill.aggregate({
-        where: { closedAt: { gte: startOfDayInIndia() } },
+        where: { closedAt: { gte: startOfDayInIndia() }, subtotalPaise: { gt: 0 } },
         _sum: { totalPaise: true },
         _count: true,
       }),
@@ -37,7 +39,9 @@ export function createRestaurantRoutes(allow: RoleGuard) {
 
   router.get('/waiter', allow('WAITER'), async (_req, res) => {
     const endOfDay = new Date(startOfDayInIndia().getTime() + DAY_MS);
-    const tables = await restaurantData(res).diningTable.findMany({
+    const data = restaurantData(res);
+    const settings = await readSettings(data);
+    const tables = await data.diningTable.findMany({
       select: {
         id: true,
         label: true,
@@ -46,6 +50,8 @@ export function createRestaurantRoutes(allow: RoleGuard) {
           where: { closedAt: null },
           select: {
             id: true,
+            discountPercent: true,
+            discountReason: true,
             orders: { orderBy: { number: 'asc' }, select: orderDetails },
           },
         },
@@ -61,9 +67,19 @@ export function createRestaurantRoutes(allow: RoleGuard) {
       },
     });
     res.json({
+      discountLimit: settings.waiterDiscountPercent,
       tables: sortTables(tables).map(({ bills: [bill], ...table }) => ({
         ...table,
-        bill: bill ? { ...bill, totalPaise: billTotal(bill.orders) } : null,
+        bill: bill
+          ? {
+              ...bill,
+              ...billAmounts(
+                billSubtotal(bill.orders),
+                bill.discountPercent,
+                settings.gstPercent,
+              ),
+            }
+          : null,
       })),
     });
   });

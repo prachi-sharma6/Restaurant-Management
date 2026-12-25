@@ -13,6 +13,8 @@
   --color-line: #ddd5c5;
   --color-leaf: #123f31;
   --color-leaf-soft: #dcebe2;
+  /* Leaf is too dark to be told from black in thin bars. */
+  --color-chart: #1a8060;
   --color-saffron: #f2a922;
   --color-saffron-soft: #fdeecb;
   --color-chili: #a4301d;

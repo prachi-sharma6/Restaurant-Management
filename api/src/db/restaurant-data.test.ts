@@ -28,6 +28,8 @@ const tables: Table[] = [
   'room',
   'stay',
   'stayNight',
+  'billingSettings',
+  'billCounter',
 ];
 
 /** The tables have different types but share these operations, which is all we need here. */
@@ -138,6 +140,11 @@ beforeAll(async () => {
       });
     }
   }
+  await db.billCounter.createMany({
+    data: [idA, idB].flatMap((restaurantId) =>
+      [2025, 2026].map((financialYear) => ({ restaurantId, financialYear })),
+    ),
+  });
   for (const table of tables) {
     const first = (restaurantId: string) =>
       operations(db, table).findFirstOrThrow!({
@@ -179,7 +186,10 @@ describe.each(tables)("Restaurant A using B's real %s id", (table) => {
     const everything = { NOT: { id: rowA[table].id } };
     for (const args of [{ where: widened }, { where: everything }, {}, undefined]) {
       const rows = (await a().findMany!(args)) as Row[];
-      expect(rows.length).toBeGreaterThan(0);
+      // A restaurant has one row of settings, so nothing is left when that one is excluded.
+      const isLeftOut = table === 'billingSettings' && args?.where === everything;
+      expect(rows.length > 0).toBe(!isLeftOut);
+      if (isLeftOut) continue;
       expect(new Set(rows.map((row) => row.restaurantId))).toEqual(new Set([idA]));
     }
   });

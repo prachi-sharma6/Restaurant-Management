@@ -14,6 +14,8 @@ const staffPages = {
     '/admin/reservations',
     '/admin/rooms',
     '/admin/staff',
+    '/admin/billing',
+    '/admin/reports',
   ],
   'waiter@saffron.example.com': ['/waiter'],
   'kitchen@saffron.example.com': ['/kitchen'],

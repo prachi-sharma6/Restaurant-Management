@@ -5,6 +5,7 @@ import { type Role, ROLES } from './auth/roles';
 import { DemoProvider } from './demo/DemoProvider';
 import { LandingPage } from './landing/LandingPage';
 import { AdminPage } from './pages/AdminPage';
+import { BillingPage } from './pages/BillingPage';
 import { BookingPage } from './pages/BookingPage';
 import { CodesPage } from './pages/CodesPage';
 import { GuestPage } from './pages/GuestPage';
@@ -13,6 +14,8 @@ import { LoginPage } from './pages/LoginPage';
 import { MenuPage } from './pages/MenuPage';
 import { MessagePage } from './pages/MessagePage';
 import { PlatformPage } from './pages/PlatformPage';
+import { ReceiptPage } from './pages/ReceiptPage';
+import { ReportsPage } from './pages/ReportsPage';
 import { ReservationPage } from './pages/ReservationPage';
 import { ReservationsPage } from './pages/ReservationsPage';
 import { RoomsPage } from './pages/RoomsPage';
@@ -24,10 +27,10 @@ import { TablesPage } from './pages/TablesPage';
 import { WaiterPage } from './pages/WaiterPage';
 
 /** Only decides what to show. The API checks the role again before it sends any data. */
-function OnlyFor({ role }: { role: Role }) {
+function OnlyFor({ roles }: { roles: Role[] }) {
   const { user } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
-  if (user.role !== role) {
+  if (!roles.includes(user.role)) {
     return (
       <MessagePage
         title="This page isn’t for your role"
@@ -60,10 +63,10 @@ export function App() {
         <Route element={<WithAuth />}>
           <Route index element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
-          <Route element={<OnlyFor role="SUPER_ADMIN" />}>
+          <Route element={<OnlyFor roles={['SUPER_ADMIN']} />}>
             <Route path="/platform" element={<PlatformPage />} />
           </Route>
-          <Route element={<OnlyFor role="RESTAURANT_ADMIN" />}>
+          <Route element={<OnlyFor roles={['RESTAURANT_ADMIN']} />}>
             <Route path="/admin" element={<AdminPage />} />
             <Route path="/admin/menu" element={<MenuPage />} />
             <Route path="/admin/tables" element={<TablesPage />} />
@@ -71,11 +74,16 @@ export function App() {
             <Route path="/admin/reservations" element={<ReservationsPage />} />
             <Route path="/admin/rooms" element={<RoomsPage />} />
             <Route path="/admin/staff" element={<StaffPage />} />
+            <Route path="/admin/billing" element={<BillingPage />} />
+            <Route path="/admin/reports" element={<ReportsPage />} />
           </Route>
-          <Route element={<OnlyFor role="WAITER" />}>
+          <Route element={<OnlyFor roles={['WAITER', 'RESTAURANT_ADMIN']} />}>
+            <Route path="/receipt/:id" element={<ReceiptPage />} />
+          </Route>
+          <Route element={<OnlyFor roles={['WAITER']} />}>
             <Route path="/waiter" element={<WaiterPage />} />
           </Route>
-          <Route element={<OnlyFor role="KITCHEN" />}>
+          <Route element={<OnlyFor roles={['KITCHEN']} />}>
             <Route path="/kitchen" element={<KitchenPage />} />
           </Route>
           <Route

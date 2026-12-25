@@ -6,6 +6,7 @@ interface SampleRestaurant {
   name: string;
   slug: string;
   city: string;
+  billing: { address: string; gstin: string; gstPercent: number };
   staff: { name: string; email: string; role: Role }[];
   tables: { label: string; seats: number }[];
   menu: { category: string; dishes: Dish[] }[];
@@ -34,6 +35,12 @@ export const sampleRestaurants: SampleRestaurant[] = [
     name: 'Saffron Court',
     slug: 'saffron-court',
     city: 'Jaipur',
+    // Correctly formed, but made up.
+    billing: {
+      address: '12 Sample Lane, Jaipur 302001',
+      gstin: '08AAAAA0000A1Z2',
+      gstPercent: 5,
+    },
     roomTypes: [
       {
         name: 'Courtyard Double',
@@ -125,6 +132,11 @@ export const sampleRestaurants: SampleRestaurant[] = [
     name: 'Coastal Leaf',
     slug: 'coastal-leaf',
     city: 'Kochi',
+    billing: {
+      address: '7 Sample Quay, Kochi 682001',
+      gstin: '32AAAAA0000A1ZB',
+      gstPercent: 5,
+    },
     roomTypes: [
       {
         name: 'Garden Single',

@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router';
+import type { BillAmounts } from '../billing/billing';
+import { BillLines } from '../billing/BillLines';
 import { Dialog } from '../components/Dialog';
 import { type StepperProps, Stepper } from '../components/Stepper';
 import { DietMark } from '../components/DietMark';
@@ -12,12 +14,11 @@ import { type Category, type Dish, formatPrice } from '../menu/menu';
 import type { Order, OrderStatus } from '../orders/orders';
 import { useAction } from '../orders/useAction';
 
-interface GuestData {
+interface GuestData extends BillAmounts {
   restaurant: string;
   table: string;
   categories: Category[];
   orders: Order[];
-  totalPaise: number;
 }
 
 const STATUS: Record<OrderStatus, string> = {
@@ -64,7 +65,7 @@ function DishCard({ dish, token, ...stepper }: StepperProps & { token: string })
   );
 }
 
-function PlacedOrders({ orders, totalPaise }: { orders: Order[]; totalPaise: number }) {
+function PlacedOrders({ data }: { data: GuestData }) {
   return (
     <section aria-labelledby="orders-title" className="mb-10">
       <div className="rounded-t-xl bg-surface p-5">
@@ -72,7 +73,7 @@ function PlacedOrders({ orders, totalPaise }: { orders: Order[]; totalPaise: num
           Your orders
         </h2>
         <ul className="mt-2 divide-y divide-line">
-          {orders.map((order) => (
+          {data.orders.map((order) => (
             <li key={order.id} className="py-3">
               <p
                 className={`font-semibold ${order.status === 'READY' ? 'text-leaf' : ''}`}
@@ -89,10 +90,10 @@ function PlacedOrders({ orders, totalPaise }: { orders: Order[]; totalPaise: num
             </li>
           ))}
         </ul>
-        <p className="mt-2 flex justify-between border-t-2 border-ink pt-3 text-xl font-bold">
-          Total <span className="tabular-nums">{formatPrice(totalPaise)}</span>
-        </p>
-        <p className="mt-1 text-muted">Ask a waiter when you want to pay.</p>
+        <div className="mt-2 border-t border-line pt-3">
+          <BillLines bill={data} />
+        </div>
+        <p className="mt-2 text-muted">Ask a waiter when you want to pay.</p>
       </div>
       <div aria-hidden className="ticket-edge" />
     </section>
@@ -187,9 +188,7 @@ function GuestMenu({ token, data, change }: MenuProps) {
             Your order is with the kitchen.
           </p>
         )}
-        {data.orders.length > 0 && (
-          <PlacedOrders orders={data.orders} totalPaise={data.totalPaise} />
-        )}
+        {data.orders.length > 0 && <PlacedOrders data={data} />}
         {data.categories.length === 0 && <p className="text-lg">The menu is empty.</p>}
         {data.categories.map(({ id, name, dishes }) => (
           <section key={id} id={id} aria-label={name} className="mb-9 scroll-mt-20">
@@ -253,6 +252,11 @@ function GuestMenu({ token, data, change }: MenuProps) {
           <p className="mt-5 flex justify-between text-2xl font-bold">
             Total <span className="tabular-nums">{formatPrice(totalPaise)}</span>
           </p>
+          {data.gstPercent > 0 && (
+            <p className="mt-1 text-muted">
+              {data.gstPercent}% GST is added on the bill.
+            </p>
+          )}
           {error && (
             <p role="alert" className="mt-4 rounded-lg bg-chili-soft p-4 text-chili">
               {error}

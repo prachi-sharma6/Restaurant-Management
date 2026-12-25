@@ -51,6 +51,8 @@ model Restaurant {
   rooms            Room[]
   stays            Stay[]
   stayNights       StayNight[]
+  billingSettings  BillingSettings?
+  billCounters     BillCounter[]
 
   @@map("restaurants")
 }
@@ -204,17 +206,77 @@ model Bill {
   /// Fixed when the bill is closed.
   totalPaise    Int?           @map("total_paise")
   paymentMethod PaymentMethod? @map("payment_method")
-  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  /// Can change while the bill is open.
+  discountPercent Int    @default(0) @map("discount_percent")
+  discountReason  String @default("") @map("discount_reason")
+  /// Names, not links, so a receipt stays the same when someone leaves.
+  discountBy      String @default("") @map("discount_by")
+  closedBy        String @default("") @map("closed_by")
+
+  /// Everything below is fixed when the bill is closed, even if prices or settings change later.
+  subtotalPaise Int?      @map("subtotal_paise")
+  discountPaise Int?      @map("discount_paise")
+  gstPercent    Int?      @map("gst_percent")
+  cgstPaise     Int?      @map("cgst_paise")
+  sgstPaise     Int?      @map("sgst_paise")
+  roundOffPaise Int?      @map("round_off_paise")
+  /// Bills are numbered from 1 in each financial year. Empty when nothing was served.
+  financialYear Int?      @map("financial_year")
+  number        Int?
+  /// The day in India, which reports add up.
+  businessDate  DateTime? @map("business_date") @db.Date
+  sellerName    String    @default("") @map("seller_name")
+  sellerAddress String    @default("") @map("seller_address")
+  sellerGstin   String    @default("") @map("seller_gstin")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   restaurant Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
   table      DiningTable? @relation(fields: [tableId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
   orders     Order[]
 
   @@unique([id, restaurantId])
+  @@unique([restaurantId, financialYear, number])
   @@index([restaurantId, closedAt])
+  @@index([restaurantId, businessDate])
   @@index([tableId])
   @@map("bills")
+}
+
+/// What a restaurant prints on its bills. Without a row, it charges no GST.
+model BillingSettings {
+  id                    String   @id @default(uuid(7)) @db.Uuid
+  restaurantId          String   @unique @map("restaurant_id") @db.Uuid
+  /// Empty means the restaurant's own name.
+  businessName          String   @default("") @map("business_name")
+  address               String   @default("")
+  gstin                 String   @default("")
+  gstPercent            Int      @default(0) @map("gst_percent")
+  /// The most a waiter may take off without an admin.
+  waiterDiscountPercent Int      @default(10) @map("waiter_discount_percent")
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+
+  @@map("billing_settings")
+}
+
+/// The last bill number used in each financial year.
+model BillCounter {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  restaurantId  String   @map("restaurant_id") @db.Uuid
+  financialYear Int      @map("financial_year")
+  last          Int      @default(0)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+
+  @@unique([restaurantId, financialYear])
+  @@map("bill_counters")
 }
 
 model Order {

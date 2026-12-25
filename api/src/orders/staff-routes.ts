@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { restaurantData, type RoleGuard } from '../auth/guards.js';
+import { restaurantData, type RoleGuard, signedInUser } from '../auth/guards.js';
 import { PaymentMethod } from '../generated/prisma/client.js';
 import { HttpError } from '../http/errors.js';
 import { parseBody, parseId } from '../http/input.js';
@@ -70,7 +70,10 @@ export function createOrderRoutes(allow: RoleGuard, live: Live) {
     const id = parseId(req.params.id, noBill());
     const payment = parseBody(paymentSchema, req.body, 'Choose how the guests paid.');
     const data = restaurantData(res);
-    const tableId = await closeBill(data, id, payment);
+    const tableId = await closeBill(data, id, {
+      ...payment,
+      closedBy: signedInUser(res).name,
+    });
     live.publish(data.restaurantId, { about: 'orders', tableId });
     res.status(204).end();
   });

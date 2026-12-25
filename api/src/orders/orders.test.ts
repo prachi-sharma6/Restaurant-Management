@@ -60,6 +60,8 @@ const everything = () =>
 beforeEach(async () => {
   await clearDatabase(db);
   await seedSampleData(db, { withDemoPasswords: false });
+  // GST and discounts have their own tests, so totals here are plain sums.
+  await db.billingSettings.deleteMany();
   app = createApp({ db, secureCookies: false });
   dishes = await dishesOf('saffron-court');
   guest = await guestAt('T1');

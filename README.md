@@ -153,6 +153,8 @@ erDiagram
   ROOM_TYPE ||--o{ ROOM : has
   ROOM ||--o{ STAY : "is booked by"
   STAY ||--|{ STAY_NIGHT : claims
+  RESTAURANT ||--o| BILLING_SETTINGS : "prints on bills"
+  RESTAURANT ||--o{ BILL_COUNTER : "numbers bills with"
 ```
 
 PostgreSQL enforces the important rules itself, so they hold even if the application has a bug:
@@ -162,6 +164,8 @@ PostgreSQL enforces the important rules itself, so they hold even if the applica
 - Table labels, category names and dish names cannot repeat within one restaurant.
 - Every staff member belongs to a restaurant, except super admins, who never do.
 - A table has at most one open bill, and each of its half hours can be reserved only once.
+- A paid bill must add up: dishes, less the discount, plus CGST, SGST and rounding, is the total. Its
+  number is unique in the restaurant's financial year.
 - A room can be booked only once for each night, and a stay is 1 to 30 nights long.
 - A restaurant that still has data cannot be deleted.
 
@@ -234,7 +238,7 @@ the kitchen.
 - **A table code is the guest's key.** It is random, shows only that table's open bill, limits how
   often a table can order, and can be replaced if someone shares it.
 
-Not included: taxes, splitting a bill and online payment. The waiter records how guests paid. Live
+Not included: splitting a bill and online payment. The waiter records how guests paid. Live
 signals stay inside one API process, so several servers would need PostgreSQL `LISTEN/NOTIFY`.
 
 [The tests](api/src/orders/orders.test.ts) cover a whole evening at one table, simultaneous orders and
@@ -245,6 +249,30 @@ payments, and access by other tables, roles and restaurants.
 Waiters and admins can also take an order at the table. They type a few letters, such as `bc` for Butter
 Chicken, press Enter, and the dish is added. The order goes through the same checks as a guest's and joins
 the same bill.
+
+## GST bills and reports
+
+Admins enter their GSTIN and rate under Billing. Every bill then shows CGST and SGST, and prints as a tax
+invoice on a receipt printer or normal paper. Reports show sales by day or month, best sellers, a GST
+summary and how guests paid, with a file for Excel.
+
+- **Bill numbers have no gaps.** GST needs numbers in order, such as `2026-27/0042`, starting again each
+  April. The number is taken in the same transaction that closes the bill, so a payment that fails gives
+  it back, and tables that pay at the same moment wait for each other.
+- **Money is counted in whole paise.** The discount comes off before tax, and the total is rounded to a
+  rupee with the difference shown. The database refuses a paid bill that does not add up.
+- **A receipt never changes.** The seller's details, rate and amounts are copied onto the bill when it is
+  paid, so new settings only affect new bills.
+- **Waiters have a discount limit,** which the admin sets, and every discount needs a reason. An admin can
+  give more, and the waiter's and guest's screens follow at once.
+- **The Excel file is safe to open.** Text that looks like a formula is made harmless, and the file is sent
+  in pieces, so a whole year fits.
+
+[The tests](api/src/billing/billing.test.ts) check the sums for thousands of amounts, payments and discounts
+at the same moment, and access by other roles and restaurants.
+
+Not included: refunds and credit notes for a paid bill, GST on room bookings, and filing returns. The rates
+should be checked with an accountant before real use.
 
 ## Reservations
 
@@ -347,4 +375,5 @@ together, so a hosted server will differ.
 - [x] Demo mode with one-click sign-in and hourly reset
 - [x] [Public demo online](https://dineflow-xy7a.onrender.com)
 - [x] Room search, booking and management
+- [x] GST bills, discounts, receipts and sales reports
 - [ ] AI menu assistant

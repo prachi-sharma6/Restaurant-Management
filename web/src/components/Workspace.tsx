@@ -25,7 +25,15 @@ const ADMIN_PAGES = [
   { to: '/admin/reservations', label: 'Reservations' },
   { to: '/admin/rooms', label: 'Rooms' },
   { to: '/admin/staff', label: 'Staff' },
+  { to: '/admin/billing', label: 'Billing' },
+  { to: '/admin/reports', label: 'Reports' },
 ];
+
+/** On a phone the pages do not all fit, so bring the current one into view. */
+const showCurrentPage = (nav: HTMLElement | null) =>
+  nav
+    ?.querySelector('[aria-current=page]')
+    ?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
 
 /** The frame around every signed-in page: who you are, where you work, and signing out. */
 export function Workspace<T>({
@@ -71,6 +79,7 @@ export function Workspace<T>({
           )}
           {user?.role === 'RESTAURANT_ADMIN' && (
             <nav
+              ref={showCurrentPage}
               aria-label="Pages"
               className="-mb-4 flex w-full gap-6 overflow-x-auto sm:gap-7"
             >

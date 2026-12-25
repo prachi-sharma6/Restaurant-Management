@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { restaurantData } from '../auth/guards.js';
+import { billAmounts } from '../billing/amounts.js';
+import { readSettings } from '../billing/settings.js';
 import type { Database } from '../db/client.js';
 import { HttpError } from '../http/errors.js';
 import { parseBody } from '../http/input.js';
@@ -8,7 +10,7 @@ import type { Live } from '../live/live.js';
 import { readMenu, sendPhoto } from '../menu/menu.js';
 import { createGuestGuard, guestTable } from './guest-guard.js';
 import {
-  billTotal,
+  billSubtotal,
   ORDER_HELP,
   orderDetails,
   orderSchema,
@@ -26,13 +28,17 @@ export function createGuestRoutes(db: Database, live: Live) {
   router.get('/:token', guest, async (_req, res) => {
     const data = restaurantData(res);
     const { id, label, restaurantName } = guestTable(res);
-    const [categories, bill] = await Promise.all([
+    const [categories, bill, { gstPercent }] = await Promise.all([
       readMenu(data),
       // Only the open bill, so guests never see what people before them ordered.
       data.bill.findUnique({
         where: { openTableId: id },
-        select: { orders: { orderBy: { number: 'asc' }, select: orderDetails } },
+        select: {
+          discountPercent: true,
+          orders: { orderBy: { number: 'asc' }, select: orderDetails },
+        },
       }),
+      readSettings(data),
     ]);
     const orders = bill?.orders ?? [];
     res.json({
@@ -40,7 +46,7 @@ export function createGuestRoutes(db: Database, live: Live) {
       table: label,
       categories: categories.filter(({ dishes }) => dishes.length > 0),
       orders,
-      totalPaise: billTotal(orders),
+      ...billAmounts(billSubtotal(orders), bill?.discountPercent ?? 0, gstPercent),
     });
   });
 

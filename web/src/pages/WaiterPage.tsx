@@ -1,4 +1,8 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
+import { type BillAmounts, PAYMENTS } from '../billing/billing';
+import { BillLines } from '../billing/BillLines';
+import { DiscountForm } from '../billing/DiscountForm';
 import { Dialog } from '../components/Dialog';
 import { dangerButton, primaryButton, quietButton } from '../components/form';
 import { Workspace } from '../components/Workspace';
@@ -11,10 +15,10 @@ import { formatTime, peopleText } from '../reservations/format';
 import { TakeOrderDialog } from '../orders/TakeOrderDialog';
 import { useAction } from '../orders/useAction';
 
-interface Bill {
+interface Bill extends BillAmounts {
   id: string;
   orders: Order[];
-  totalPaise: number;
+  discountReason: string;
 }
 interface Table {
   id: string;
@@ -32,7 +36,6 @@ const STATUS: Record<OrderStatus, string> = {
   SERVED: 'Served',
   CANCELLED: 'Cancelled',
 };
-const PAYMENTS = { UPI: 'UPI', CARD: 'Card', CASH: 'Cash' };
 
 const isFinished = ({ status }: Order) => status === 'SERVED' || status === 'CANCELLED';
 
@@ -100,13 +103,23 @@ function OrderRow({ order, now, change }: { order: Order; now: number; change: C
 interface PaymentDialogProps {
   table: Table;
   bill: Bill;
+  discountLimit: number;
   change: Change;
+  onPaid: () => void;
   onClose: () => void;
 }
 
-function PaymentDialog({ table, bill, change, onClose }: PaymentDialogProps) {
+function PaymentDialog({
+  table,
+  bill,
+  discountLimit,
+  change,
+  onPaid,
+  onClose,
+}: PaymentDialogProps) {
   const { busy, error, run } = useAction();
   const [method, setMethod] = useState('');
+  const [discounting, setDiscounting] = useState(false);
   const isFree = bill.totalPaise === 0;
   const items = bill.orders
     .filter(({ status }) => status === 'SERVED')
@@ -120,6 +133,7 @@ function PaymentDialog({ table, bill, change, onClose }: PaymentDialogProps) {
       };
       await change(() => api(`/waiter/bills/${bill.id}/close`, { method: 'POST', json }));
       onClose();
+      if (items.length > 0) onPaid();
     });
 
   return (
@@ -136,9 +150,28 @@ function PaymentDialog({ table, bill, change, onClose }: PaymentDialogProps) {
           </li>
         ))}
       </ul>
-      <p className="mt-3 flex justify-between border-t-2 border-ink pt-3 font-display text-2xl font-bold">
-        Total <span className="tabular-nums">{formatPrice(bill.totalPaise)}</span>
-      </p>
+      <div className="mt-3 border-t border-line pt-3">
+        <BillLines bill={bill} />
+      </div>
+      {items.length > 0 &&
+        discountLimit > 0 &&
+        (discounting ? (
+          <DiscountForm
+            bill={bill}
+            limit={discountLimit}
+            change={change}
+            onSaved={() => setDiscounting(false)}
+          />
+        ) : (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setDiscounting(true)}
+            className={`${quietButton} mt-4`}
+          >
+            {bill.discountPercent > 0 ? 'Change the discount' : 'Give a discount'}
+          </button>
+        ))}
       {!isFree && (
         <fieldset className="mt-5">
           <legend className="font-semibold">Paid by</legend>
@@ -180,10 +213,17 @@ function PaymentDialog({ table, bill, change, onClose }: PaymentDialogProps) {
   );
 }
 
-function Floor({ tables, change }: { tables: Table[]; change: Change }) {
+interface FloorData {
+  tables: Table[];
+  /** The most a waiter may take off a bill, in percent. */
+  discountLimit: number;
+}
+
+function Floor({ tables, discountLimit, change }: FloorData & { change: Change }) {
   const now = useNow();
   const [payingId, setPayingId] = useState('');
   const [orderingId, setOrderingId] = useState('');
+  const [paid, setPaid] = useState<{ billId: string; label: string } | null>(null);
   const ordering = tables.find(({ id }) => id === orderingId);
   const paying = tables.find(({ id }) => id === payingId);
 
@@ -269,9 +309,31 @@ function Floor({ tables, change }: { tables: Table[]; change: Change }) {
         <PaymentDialog
           table={paying}
           bill={paying.bill}
+          discountLimit={discountLimit}
           change={change}
+          onPaid={() => setPaid({ billId: paying.bill!.id, label: paying.label })}
           onClose={() => setPayingId('')}
         />
+      )}
+      {paid && (
+        <Dialog
+          title={`${paid.label} is paid`}
+          busy={false}
+          onClose={() => setPaid(null)}
+        >
+          <p className="mt-3 text-lg">The table is free for the next guests.</p>
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <Link
+              to={`/receipt/${paid.billId}`}
+              className={`${primaryButton} inline-flex items-center`}
+            >
+              Show the receipt
+            </Link>
+            <button type="button" onClick={() => setPaid(null)} className={quietButton}>
+              No receipt
+            </button>
+          </div>
+        </Dialog>
       )}
     </>
   );
@@ -279,8 +341,8 @@ function Floor({ tables, change }: { tables: Table[]; change: Change }) {
 
 export function WaiterPage() {
   return (
-    <Workspace<{ tables: Table[] }> path="/workspaces/waiter" live="/live" title="Tables">
-      {({ tables }, change) => <Floor tables={tables} change={change} />}
+    <Workspace<FloorData> path="/workspaces/waiter" live="/live" title="Tables">
+      {(data, change) => <Floor {...data} change={change} />}
     </Workspace>
   );
 }

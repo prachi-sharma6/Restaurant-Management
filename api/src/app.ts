@@ -5,6 +5,8 @@ import helmet from 'helmet';
 import { createSessionCookie } from './auth/cookie.js';
 import { allowAnyone, createRoleGuard } from './auth/guards.js';
 import { createAuthRoutes } from './auth/routes.js';
+import { createBillingRoutes } from './billing/routes.js';
+import { createReportRoutes } from './billing/report-routes.js';
 import { type Database, isDatabaseReady } from './db/client.js';
 import { createDemoLimits, createDemoRoutes } from './demo/routes.js';
 import { requireAccessRules } from './http/access-rules.js';
@@ -122,6 +124,8 @@ export function createApp({
   app.use('/api/hotel', createHotelRoutes(allow, live));
   app.use('/api/reservations', createReservationRoutes(allow, live));
   app.use('/api', createOrderRoutes(allow, live));
+  app.use('/api', createBillingRoutes(allow, live));
+  app.use('/api/reports', createReportRoutes(allow));
   app.use('/api/tables', createTableRoutes(allow));
   app.use('/api/staff', createStaffRoutes(allow));
   app.use(

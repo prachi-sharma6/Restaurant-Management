@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { billAmounts } from '../billing/amounts.js';
+import { financialYearOf, takeBillNumber } from '../billing/numbers.js';
+import { readSettings } from '../billing/settings.js';
 import type { RestaurantData, RestaurantTables } from '../db/restaurant-data.js';
 import {
   type OrderStatus,
@@ -7,6 +10,7 @@ import {
 } from '../generated/prisma/client.js';
 import { HttpError } from '../http/errors.js';
 import { text } from '../http/input.js';
+import { dateInIndia } from '../reservations/times.js';
 
 /** An order as a guest's phone or a waiter sends it. */
 export const orderSchema = z.strictObject({
@@ -49,8 +53,8 @@ type Priced = { pricePaise: number; quantity: number };
 export const totalOf = (items: Priced[]) =>
   items.reduce((sum, { pricePaise, quantity }) => sum + pricePaise * quantity, 0);
 
-/** What a table owes so far. Cancelled orders are free. */
-export const billTotal = (orders: { status: OrderStatus; items: Priced[] }[]) =>
+/** The price of everything ordered so far, before discount and tax. Cancelled orders are free. */
+export const billSubtotal = (orders: { status: OrderStatus; items: Priced[] }[]) =>
   totalOf(orders.flatMap(({ status, items }) => (status === 'CANCELLED' ? [] : items)));
 
 const isPrismaError = (error: unknown, code: string) =>
@@ -69,6 +73,14 @@ async function lockOpenBill(tx: RestaurantTables, id: string) {
     data: { updatedAt: new Date() },
   });
   return count === 1;
+}
+
+export async function lockBillToChange(tx: RestaurantTables, id: string) {
+  if (await lockOpenBill(tx, id)) return;
+  if (await tx.bill.findUnique({ where: { id } })) {
+    throw new HttpError(409, 'BILL_CLOSED', 'This bill is already closed.');
+  }
+  throw new HttpError(404, 'NOT_FOUND', 'This bill no longer exists.');
 }
 
 async function openBill(
@@ -198,17 +210,13 @@ interface Payment {
   /** What the waiter saw and collected. */
   totalPaise: number;
   paymentMethod: PaymentMethod | null;
+  closedBy: string;
 }
 
 /** Closes a bill once everything is served. Returns the table it belongs to. */
 export function closeBill(data: RestaurantData, id: string, payment: Payment) {
   return data.transaction(async (tx) => {
-    if (!(await lockOpenBill(tx, id))) {
-      if (await tx.bill.findUnique({ where: { id } })) {
-        throw new HttpError(409, 'BILL_CLOSED', 'This bill is already closed.');
-      }
-      throw new HttpError(404, 'NOT_FOUND', 'This bill no longer exists.');
-    }
+    await lockBillToChange(tx, id);
     const orders = await tx.order.findMany({
       where: { billId: id },
       select: { status: true, items: { select: { pricePaise: true, quantity: true } } },
@@ -220,7 +228,17 @@ export function closeBill(data: RestaurantData, id: string, payment: Payment) {
         'Serve or cancel every order before closing the bill.',
       );
     }
-    const totalPaise = billTotal(orders);
+    const bill = await tx.bill.findUniqueOrThrow({
+      where: { id },
+      select: { discountPercent: true, restaurant: { select: { name: true } } },
+    });
+    const settings = await readSettings(tx);
+    const amounts = billAmounts(
+      billSubtotal(orders),
+      bill.discountPercent,
+      settings.gstPercent,
+    );
+    const { subtotalPaise, totalPaise } = amounts;
     if (totalPaise !== payment.totalPaise) {
       throw new HttpError(
         409,
@@ -231,12 +249,28 @@ export function closeBill(data: RestaurantData, id: string, payment: Payment) {
     if (totalPaise > 0 && !payment.paymentMethod) {
       throw new HttpError(400, 'BAD_REQUEST', 'Choose how the guests paid.');
     }
+    // Orders that were all cancelled are not a sale, so they use up no number. Taking one also
+    // makes other payments wait, so the time after it keeps numbers and times in the same order.
+    const date = dateInIndia();
+    const financialYear = financialYearOf(date);
+    const number =
+      subtotalPaise > 0
+        ? await takeBillNumber(tx, data.restaurantId, financialYear)
+        : null;
+    const closedAt = new Date();
     const { tableId } = await tx.bill.update({
       where: { id },
       data: {
-        closedAt: new Date(),
+        ...amounts,
+        closedAt,
         openTableId: null,
-        totalPaise,
+        number,
+        financialYear: number && financialYear,
+        businessDate: new Date(date),
+        sellerName: settings.businessName || bill.restaurant.name,
+        sellerAddress: settings.address,
+        sellerGstin: settings.gstin,
+        closedBy: payment.closedBy,
         paymentMethod: totalPaise > 0 ? payment.paymentMethod : null,
       },
     });
