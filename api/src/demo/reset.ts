@@ -1,7 +1,10 @@
 import type { Database } from '../db/client.js';
-import { sampleEmails, sampleRestaurants } from '../db/sample-data.js';
+import { sampleEmails, sampleRestaurants, sampleStays } from '../db/sample-data.js';
 import { addSampleData, demoPasswordHash } from '../db/seed.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import type { Live } from '../live/live.js';
+import { nightsOf, toDate, today } from '../rooms/dates.js';
+import { DAY_MS } from '../reservations/times.js';
 
 const RESET_EVERY_MS = 60 * 60 * 1000;
 const ATTEMPTS = 3;
@@ -9,6 +12,42 @@ const ATTEMPTS = 3;
 /** Resets happen on the full hour, so every server and page agrees on the time. */
 export const nextResetAt = (now = Date.now()) =>
   new Date((Math.floor(now / RESET_EVERY_MS) + 1) * RESET_EVERY_MS);
+
+async function addSampleStays(tx: Prisma.TransactionClient) {
+  const start = toDate(today()).getTime();
+  for (const { room: label, from, nights, guests, guestName } of sampleStays) {
+    const room = await tx.room.findFirstOrThrow({
+      where: { label },
+      include: { roomType: true },
+    });
+    const { id: roomId, restaurantId, roomType } = room;
+    const checkIn = new Date(start + from * DAY_MS);
+    const checkOut = new Date(checkIn.getTime() + nights * DAY_MS);
+    const { id: stayId } = await tx.stay.create({
+      data: {
+        restaurantId,
+        roomId,
+        roomLabel: label,
+        roomTypeName: roomType.name,
+        clientKey: crypto.randomUUID(),
+        guestName,
+        phone: '90000 00000',
+        guests,
+        checkIn,
+        checkOut,
+        totalPaise: nights * roomType.pricePaise,
+      },
+    });
+    await tx.stayNight.createMany({
+      data: nightsOf(checkIn, checkOut).map((night) => ({
+        restaurantId,
+        stayId,
+        roomId,
+        night,
+      })),
+    });
+  }
+}
 
 /**
  * Deletes everything visitors added and puts the sample data back, all or nothing. People stay
@@ -30,7 +69,7 @@ export async function resetDemoData(db: Database) {
         );
       }
 
-      await tx.$executeRaw`TRUNCATE categories, menu_items, dish_photos, bills, orders, order_items, reservations, reservation_slots`;
+      await tx.$executeRaw`TRUNCATE categories, menu_items, dish_photos, bills, orders, order_items, reservations, reservation_slots, stay_nights, stays, rooms, room_types`;
       await tx.user.deleteMany({ where: { email: { notIn: sampleEmails } } });
       for (const { slug, tables } of sampleRestaurants) {
         const restaurant = { slug };
@@ -45,6 +84,7 @@ export async function resetDemoData(db: Database) {
         }
       }
       await addSampleData(tx, passwordHash);
+      await addSampleStays(tx);
     },
     { timeout: 20_000 },
   );

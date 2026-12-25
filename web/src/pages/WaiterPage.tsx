@@ -8,6 +8,7 @@ import { useNow } from '../lib/useNow';
 import { formatPrice } from '../menu/menu';
 import { minutesSince, type Order, type OrderStatus } from '../orders/orders';
 import { formatTime, peopleText } from '../reservations/format';
+import { TakeOrderDialog } from '../orders/TakeOrderDialog';
 import { useAction } from '../orders/useAction';
 
 interface Bill {
@@ -182,6 +183,8 @@ function PaymentDialog({ table, bill, change, onClose }: PaymentDialogProps) {
 function Floor({ tables, change }: { tables: Table[]; change: Change }) {
   const now = useNow();
   const [payingId, setPayingId] = useState('');
+  const [orderingId, setOrderingId] = useState('');
+  const ordering = tables.find(({ id }) => id === orderingId);
   const paying = tables.find(({ id }) => id === payingId);
 
   if (tables.length === 0) {
@@ -242,9 +245,26 @@ function Floor({ tables, change }: { tables: Table[]; change: Change }) {
                 </div>
               </>
             )}
+            <div className="border-t border-line p-5">
+              <button
+                type="button"
+                onClick={() => setOrderingId(table.id)}
+                aria-label={`Take an order for ${table.label}`}
+                className={quietButton}
+              >
+                Take an order
+              </button>
+            </div>
           </li>
         ))}
       </ul>
+      {ordering && (
+        <TakeOrderDialog
+          table={ordering}
+          change={change}
+          onClose={() => setOrderingId('')}
+        />
+      )}
       {paying?.bill && (
         <PaymentDialog
           table={paying}

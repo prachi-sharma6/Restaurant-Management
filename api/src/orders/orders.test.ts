@@ -453,3 +453,51 @@ describe('Live pages', () => {
     }
   });
 });
+
+describe('Orders that staff take at the table', () => {
+  const idOf = async (label: string, slug = 'saffron-court') =>
+    (await db.diningTable.findFirstOrThrow({ where: { label, restaurant: { slug } } }))
+      .id;
+
+  it('join the bill the guests already have', async () => {
+    await place(guest);
+    const { categories } = (await waiter('get', '/order-menu')).body;
+    expect(categories.length).toBeGreaterThan(0);
+
+    const order = orderOf([[dishes[1]!, 2]], { note: 'No onion' });
+    const path = `/tables/${await idOf('T1')}/orders`;
+    expect((await waiter('post', path).send(order)).status).toBe(201);
+    expect((await waiter('post', path).send(order)).status).toBe(200);
+    const { bill } = await tableT1();
+    expect(bill.orders).toMatchObject([
+      { number: 1 },
+      { number: 2, note: 'No onion', status: 'NEW' },
+    ]);
+    expect((await guest('get', '')).body.orders).toHaveLength(2);
+
+    const admin = await staff('RESTAURANT_ADMIN');
+    expect((await admin('post', path).send(orderOf([[dishes[0]!, 1]]))).status).toBe(201);
+  });
+
+  it('are refused for other roles, sold-out dishes and other restaurants', async () => {
+    const path = `/tables/${await idOf('T1')}/orders`;
+    const order = () => orderOf([[dishes[0]!, 1]]);
+    const visitor = clientFor(app, '/api');
+    expect((await visitor('post', path).send(order())).status).toBe(401);
+    expect((await visitor('get', '/order-menu')).status).toBe(401);
+    expect((await kitchen('post', path).send(order())).status).toBe(403);
+
+    const other = await staff('WAITER', 'coastal-leaf');
+    expect((await other('post', path).send(order())).status).toBe(404);
+    const theirs = `/tables/${await idOf('T1', 'coastal-leaf')}/orders`;
+    expect((await waiter('post', theirs).send(order())).status).toBe(404);
+    expect((await other('post', theirs).send(order())).status).toBe(409);
+
+    await db.menuItem.update({
+      where: { id: dishes[0]!.id },
+      data: { isAvailable: false },
+    });
+    expect((await waiter('post', path).send(order())).body.error.code).toBe('SOLD_OUT');
+    expect(await db.order.count()).toBe(0);
+  });
+});

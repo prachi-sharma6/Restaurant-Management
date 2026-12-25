@@ -1,13 +1,23 @@
-import type { Diet, Role } from '../generated/prisma/client.js';
+import type { Amenity, Diet, Role } from '../generated/prisma/client.js';
 
 type Dish = [name: string, rupees: number, diet: Diet, description: string];
 
 interface SampleRestaurant {
   name: string;
   slug: string;
+  city: string;
   staff: { name: string; email: string; role: Role }[];
   tables: { label: string; seats: number }[];
   menu: { category: string; dishes: Dish[] }[];
+  roomTypes: {
+    name: string;
+    description: string;
+    beds: string;
+    sleeps: number;
+    rupees: number;
+    amenities: Amenity[];
+    rooms: string[];
+  }[];
 }
 
 /**
@@ -23,6 +33,44 @@ export const sampleRestaurants: SampleRestaurant[] = [
   {
     name: 'Saffron Court',
     slug: 'saffron-court',
+    city: 'Jaipur',
+    roomTypes: [
+      {
+        name: 'Courtyard Double',
+        description: 'A quiet room that opens onto the courtyard and its neem tree.',
+        beds: '1 queen bed',
+        sleeps: 2,
+        rupees: 3200,
+        amenities: ['BREAKFAST', 'WIFI', 'AIR_CONDITIONING'],
+        rooms: ['101', '102', '103'],
+      },
+      {
+        name: 'Terrace Suite',
+        description:
+          'The top floor, with a private terrace that looks over the old city.',
+        beds: '1 king bed',
+        sleeps: 3,
+        rupees: 6800,
+        amenities: [
+          'BREAKFAST',
+          'WIFI',
+          'AIR_CONDITIONING',
+          'BALCONY',
+          'VIEW',
+          'BATHTUB',
+        ],
+        rooms: ['201'],
+      },
+      {
+        name: 'Family Room',
+        description: 'Space for everyone, one floor above the restaurant.',
+        beds: '1 king bed and 2 single beds',
+        sleeps: 4,
+        rupees: 5400,
+        amenities: ['WIFI', 'AIR_CONDITIONING', 'PARKING'],
+        rooms: ['104', '105'],
+      },
+    ],
     staff: [
       {
         name: 'Asha Verma',
@@ -76,6 +124,27 @@ export const sampleRestaurants: SampleRestaurant[] = [
   {
     name: 'Coastal Leaf',
     slug: 'coastal-leaf',
+    city: 'Kochi',
+    roomTypes: [
+      {
+        name: 'Garden Single',
+        description: 'A small, bright room beside the garden, with a desk for work.',
+        beds: '1 single bed',
+        sleeps: 1,
+        rupees: 1900,
+        amenities: ['WIFI', 'WORKSPACE'],
+        rooms: ['G1', 'G2'],
+      },
+      {
+        name: 'Backwater Double',
+        description: 'Wake up to boats passing under your balcony.',
+        beds: '1 king bed',
+        sleeps: 2,
+        rupees: 4500,
+        amenities: ['BREAKFAST', 'WIFI', 'AIR_CONDITIONING', 'BALCONY', 'VIEW'],
+        rooms: ['B1', 'B2'],
+      },
+    ],
     staff: [
       {
         name: 'Meera Nair',
@@ -116,6 +185,15 @@ export const sampleRestaurants: SampleRestaurant[] = [
       },
     ],
   },
+];
+
+/** Stays in the public demo, counted in days from today, so its calendar is not empty. */
+export const sampleStays = [
+  { room: '101', guestName: 'Nikhil Rao', guests: 2, from: 0, nights: 3 },
+  { room: '102', guestName: 'Sara Thomas', guests: 1, from: 1, nights: 2 },
+  { room: '104', guestName: 'The Kapoor family', guests: 4, from: 2, nights: 4 },
+  { room: '201', guestName: 'Dev Malhotra', guests: 2, from: 5, nights: 2 },
+  { room: 'B1', guestName: 'Anita George', guests: 2, from: 1, nights: 5 },
 ];
 
 export const sampleEmails = [

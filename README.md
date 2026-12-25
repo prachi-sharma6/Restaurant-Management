@@ -15,6 +15,8 @@ the first visit can take about a minute.
 
 - **No double bookings:** when 40 people book the same time at once, exactly the restaurant's four
   tables are given out. [How](#reservations) · [Test](api/src/reservations/reservations.test.ts)
+- **No room booked twice:** the same idea covers every night of a hotel stay. [How](#rooms-and-stays) ·
+  [Test](api/src/rooms/stays.test.ts)
 - **No lost or doubled orders:** 1,000 orders, each sent twice, were saved exactly once.
   [How](#ordering) · [Load test](e2e/load-test.ts)
 - **Restaurants can't see each other's data**, even if a new feature forgets to filter.
@@ -147,6 +149,10 @@ erDiagram
   ORDER ||--|{ ORDER_ITEM : lists
   DINING_TABLE ||--o{ RESERVATION : "is booked by"
   RESERVATION ||--o{ RESERVATION_SLOT : claims
+  RESTAURANT ||--o{ ROOM_TYPE : offers
+  ROOM_TYPE ||--o{ ROOM : has
+  ROOM ||--o{ STAY : "is booked by"
+  STAY ||--|{ STAY_NIGHT : claims
 ```
 
 PostgreSQL enforces the important rules itself, so they hold even if the application has a bug:
@@ -156,6 +162,7 @@ PostgreSQL enforces the important rules itself, so they hold even if the applica
 - Table labels, category names and dish names cannot repeat within one restaurant.
 - Every staff member belongs to a restaurant, except super admins, who never do.
 - A table has at most one open bill, and each of its half hours can be reserved only once.
+- A room can be booked only once for each night, and a stay is 1 to 30 nights long.
 - A restaurant that still has data cannot be deleted.
 
 ## Sign-in and roles
@@ -233,6 +240,12 @@ signals stay inside one API process, so several servers would need PostgreSQL `L
 [The tests](api/src/orders/orders.test.ts) cover a whole evening at one table, simultaneous orders and
 payments, and access by other tables, roles and restaurants.
 
+### Orders that staff take
+
+Waiters and admins can also take an order at the table. They type a few letters, such as `bc` for Butter
+Chicken, press Enter, and the dish is added. The order goes through the same checks as a guest's and joins
+the same bill.
+
 ## Reservations
 
 Guests book at `/book/saffron-court` without an account. They pick a date, group size and time, and get
@@ -253,6 +266,26 @@ moment. Exactly four get the restaurant's four tables.
 
 Not included: opening hours per restaurant (all take bookings from 12:00 to 21:00), messages to guests,
 and checking that a phone number is real. Bookings are limited to 10 an hour from one internet address.
+
+## Rooms and stays
+
+Some restaurants also have rooms. At `/stays`, travellers choose dates and guests, compare the free rooms
+of every place, filter and sort them, and book without an account. They get a private page where they
+can cancel until the day before they arrive. The search is part of the address, so it can be shared.
+
+- **Two guests can never get the same room.** A stay claims each of its nights, and a unique rule in
+  PostgreSQL allows each night of a room to be claimed once. A guest can arrive on the day another leaves.
+- **Guests pay what they saw.** The page sends the total it showed, and the API refuses if the price has
+  changed. A booked stay keeps its price.
+- **Search reads across restaurants, and nothing else public does.** It returns only what a place
+  advertises, never a booking or a guest.
+- **Admins see two weeks at a time** for every room, and new bookings appear by themselves. A room that
+  someone has booked can't be deleted.
+
+[The tests](api/src/rooms/stays.test.ts) let 40 people book the same nights at the same moment. Exactly
+three get the three rooms.
+
+Not included: online payment, prices that change by season, photos of rooms, and messages to guests.
 
 ## Public demo
 
@@ -313,4 +346,5 @@ together, so a hosted server will differ.
 - [x] Table reservations
 - [x] Demo mode with one-click sign-in and hourly reset
 - [x] [Public demo online](https://dineflow-xy7a.onrender.com)
+- [x] Room search, booking and management
 - [ ] AI menu assistant

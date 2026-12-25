@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { RestaurantData, RestaurantTables } from '../db/restaurant-data.js';
 import {
   type OrderStatus,
@@ -5,14 +6,22 @@ import {
   Prisma,
 } from '../generated/prisma/client.js';
 import { HttpError } from '../http/errors.js';
+import { text } from '../http/input.js';
 
-export interface NewOrder {
-  clientKey: string;
-  note: string;
-  /** What the guest saw, so nobody pays a price they did not agree to. */
-  totalPaise: number;
-  items: { dishId: string; quantity: number }[];
-}
+/** An order as a guest's phone or a waiter sends it. */
+export const orderSchema = z.strictObject({
+  clientKey: z.uuid(),
+  note: text(200).default(''),
+  /** What the person saw, so nobody pays a price they did not agree to. */
+  totalPaise: z.int().min(0),
+  items: z
+    .array(z.strictObject({ dishId: z.uuid(), quantity: z.int().min(1).max(20) }))
+    .min(1)
+    .max(40)
+    .refine((items) => new Set(items.map(({ dishId }) => dishId)).size === items.length),
+});
+export type NewOrder = z.output<typeof orderSchema>;
+export const ORDER_HELP = 'Choose at least one dish, and up to 20 of each.';
 
 const UNFINISHED: OrderStatus[] = ['NEW', 'PREPARING', 'READY'];
 

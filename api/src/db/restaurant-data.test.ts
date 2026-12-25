@@ -24,6 +24,10 @@ const tables: Table[] = [
   'orderItem',
   'reservation',
   'reservationSlot',
+  'roomType',
+  'room',
+  'stay',
+  'stayNight',
 ];
 
 /** The tables have different types but share these operations, which is all we need here. */
@@ -109,6 +113,30 @@ beforeAll(async () => {
     await db.reservationSlot.create({
       data: { restaurantId, tableId, reservationId: reservation.id, startsAt },
     });
+  }
+  for (const restaurantId of [idA, idB]) {
+    const rooms = await db.room.findMany({ where: { restaurantId }, take: 2 });
+    for (const { id: roomId, label: roomLabel } of rooms) {
+      const checkIn = new Date('2030-01-01');
+      const { id: stayId } = await db.stay.create({
+        data: {
+          restaurantId,
+          roomId,
+          roomLabel,
+          roomTypeName: 'Room',
+          clientKey: crypto.randomUUID(),
+          guestName: 'Guest',
+          phone: '98765 43210',
+          guests: 1,
+          checkIn,
+          checkOut: new Date('2030-01-02'),
+          totalPaise: 100,
+        },
+      });
+      await db.stayNight.create({
+        data: { restaurantId, stayId, roomId, night: checkIn },
+      });
+    }
   }
   for (const table of tables) {
     const first = (restaurantId: string) =>

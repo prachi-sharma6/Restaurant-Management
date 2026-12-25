@@ -57,6 +57,14 @@ export function TryDemo({
         >
           Book a table
         </a>
+        <a
+          href="/stays"
+          target="_blank"
+          rel="noreferrer"
+          className={`${quietButton} inline-flex min-h-12 items-center`}
+        >
+          Find a room
+        </a>
       </div>
       <RolesHeading className="mt-7 font-semibold">
         Open as staff, no password needed

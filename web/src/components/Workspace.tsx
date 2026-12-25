@@ -23,6 +23,7 @@ const ADMIN_PAGES = [
   { to: '/admin/menu', label: 'Menu' },
   { to: '/admin/tables', label: 'Tables' },
   { to: '/admin/reservations', label: 'Reservations' },
+  { to: '/admin/rooms', label: 'Rooms' },
   { to: '/admin/staff', label: 'Staff' },
 ];
 

@@ -15,8 +15,11 @@ import { MessagePage } from './pages/MessagePage';
 import { PlatformPage } from './pages/PlatformPage';
 import { ReservationPage } from './pages/ReservationPage';
 import { ReservationsPage } from './pages/ReservationsPage';
+import { RoomsPage } from './pages/RoomsPage';
 import { StaffPage } from './pages/StaffPage';
 import { StatusPage } from './pages/StatusPage';
+import { StayPage } from './pages/StayPage';
+import { StaysPage } from './pages/StaysPage';
 import { TablesPage } from './pages/TablesPage';
 import { WaiterPage } from './pages/WaiterPage';
 
@@ -52,6 +55,8 @@ export function App() {
         <Route path="/t/:token" element={<GuestPage />} />
         <Route path="/book/:slug" element={<BookingPage />} />
         <Route path="/reservation/:token" element={<ReservationPage />} />
+        <Route path="/stays" element={<StaysPage />} />
+        <Route path="/stay/:token" element={<StayPage />} />
         <Route element={<WithAuth />}>
           <Route index element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
@@ -64,6 +69,7 @@ export function App() {
             <Route path="/admin/tables" element={<TablesPage />} />
             <Route path="/admin/codes" element={<CodesPage />} />
             <Route path="/admin/reservations" element={<ReservationsPage />} />
+            <Route path="/admin/rooms" element={<RoomsPage />} />
             <Route path="/admin/staff" element={<StaffPage />} />
           </Route>
           <Route element={<OnlyFor role="WAITER" />}>

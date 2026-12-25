@@ -1,8 +1,10 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
+import { DietMark } from '../components/DietMark';
 import { EditDialog } from '../components/EditDialog';
 import { inputStyle } from '../components/form';
 import { api } from '../lib/api';
 import type { Change } from '../lib/useLoaded';
+import { type KnownDish, suggestDishes } from './library';
 import { type Category, DIETS, type Dish, priceToText, textToPaise } from './menu';
 
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
@@ -27,6 +29,19 @@ export function DishDialog({
   const savedId = useRef(dish?.id);
 
   const photoInput = useRef<HTMLInputElement>(null);
+
+  const nameInput = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState(dish?.name ?? '');
+  const taken = categories.flatMap(({ dishes }) => dishes).map((other) => other.name);
+  const suggestions = dish ? [] : suggestDishes(name, taken);
+
+  const fillIn = (known: KnownDish) => {
+    setName(known.name);
+    const form = nameInput.current!.form!;
+    form.querySelector('textarea')!.value = known.description;
+    form.querySelector<HTMLInputElement>(`[value=${known.diet}]`)!.checked = true;
+    form.querySelector<HTMLInputElement>('[name=price]')!.focus();
+  };
 
   const save = async (form: FormData) => {
     const pricePaise = textToPaise(String(form.get('price')));
@@ -71,13 +86,35 @@ export function DishDialog({
       <label className="mt-6 block font-semibold">
         Name
         <input
+          ref={nameInput}
           name="name"
           required
           maxLength={80}
-          defaultValue={dish?.name}
+          autoComplete="off"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
           className={inputStyle}
         />
       </label>
+      {suggestions.length > 0 && (
+        <div
+          role="group"
+          aria-label="Suggested dishes"
+          className="mt-3 flex flex-wrap gap-2"
+        >
+          {suggestions.map((known) => (
+            <button
+              key={known.name}
+              type="button"
+              onClick={() => fillIn(known)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-leaf-soft px-3.5 font-semibold hover:bg-saffron-soft"
+            >
+              <DietMark diet={known.diet} />
+              {known.name}
+            </button>
+          ))}
+        </div>
+      )}
       <label className="mt-5 block font-semibold">
         Description (optional)
         <textarea

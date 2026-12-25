@@ -20,4 +20,4 @@ export const createTestDatabase = () =>
   createDatabase(testDatabaseUrl(), testSchema(process.env.VITEST_POOL_ID ?? 1));
 
 export const clearDatabase = (db: Database) =>
-  db.$executeRaw`TRUNCATE restaurants, users, sessions, categories, menu_items, dish_photos, dining_tables, bills, orders, order_items, reservations, reservation_slots`;
+  db.$executeRaw`TRUNCATE restaurants, users, sessions, categories, menu_items, dish_photos, dining_tables, bills, orders, order_items, reservations, reservation_slots, room_types, rooms, stays, stay_nights`;

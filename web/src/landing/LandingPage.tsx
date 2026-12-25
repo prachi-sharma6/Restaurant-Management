@@ -5,6 +5,7 @@ import { ROLES } from '../auth/roles';
 import { Brand } from '../components/Brand';
 import { useDemo } from '../demo/DemoContext';
 import { TryDemo } from '../demo/TryDemo';
+import { RoomPicture } from '../rooms/RoomPicture';
 import { DISHES } from './dishes';
 import { Thali } from './Thali';
 import { Ticket } from './Ticket';
@@ -300,7 +301,29 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* 4. The real thing */}
+      {/* 4. The guest who stays */}
+      <section className="bg-leaf-soft">
+        <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-20 sm:px-8 lg:grid-cols-2 lg:py-28">
+          <div>
+            <h2 className={bigHeading}>Too full to go home? Stay the night.</h2>
+            <p className="mt-5 max-w-lg text-lg sm:text-xl">
+              Choose your dates and see which rooms are free, at what price, for the whole
+              stay. The room you book is yours: nobody else can get it.
+            </p>
+            <Link
+              to="/stays"
+              className="mt-8 inline-flex min-h-12 items-center rounded-lg bg-leaf px-6 text-lg font-bold text-white hover:bg-leaf/90"
+            >
+              Find a room
+            </Link>
+          </div>
+          <div className="overflow-hidden rounded-2xl shadow-xl">
+            <RoomPicture name="Terrace Suite" sleeps={3} hasView hasBalcony />
+          </div>
+        </div>
+      </section>
+
+      {/* 5. The real thing */}
       {demo && (
         <section className="mx-auto grid max-w-7xl gap-10 px-5 pt-20 pb-12 sm:px-8 lg:grid-cols-2 lg:pt-28">
           <div>
@@ -318,7 +341,7 @@ export function LandingPage() {
         </section>
       )}
 
-      {/* 5. For people who build software */}
+      {/* 6. For people who build software */}
       <section className="bg-ink text-white [&_:focus-visible]:outline-white">
         <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-28">
           <h2 className={`${bigHeading} max-w-4xl`}>

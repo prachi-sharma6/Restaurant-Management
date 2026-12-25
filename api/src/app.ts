@@ -15,6 +15,8 @@ import { createGuestRoutes } from './orders/guest-routes.js';
 import { createOrderRoutes } from './orders/staff-routes.js';
 import { createBookingRoutes } from './reservations/guest-routes.js';
 import { createReservationRoutes } from './reservations/staff-routes.js';
+import { createStayRoutes } from './rooms/guest-routes.js';
+import { createHotelRoutes } from './rooms/staff-routes.js';
 import { createStaffRoutes } from './staff/routes.js';
 import { createTableRoutes } from './tables/routes.js';
 import { createPlatformRoutes } from './workspaces/platform-routes.js';
@@ -116,6 +118,8 @@ export function createApp({
   app.use('/api/menu', createMenuRoutes(allow, live));
   app.use('/api/guest', createGuestRoutes(db, live));
   app.use('/api/booking', createBookingRoutes(db, live));
+  app.use('/api/stays', createStayRoutes(db, live));
+  app.use('/api/hotel', createHotelRoutes(allow, live));
   app.use('/api/reservations', createReservationRoutes(allow, live));
   app.use('/api', createOrderRoutes(allow, live));
   app.use('/api/tables', createTableRoutes(allow));

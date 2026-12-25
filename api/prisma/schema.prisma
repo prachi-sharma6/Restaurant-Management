@@ -32,6 +32,8 @@ model Restaurant {
   name      String
   /// Used in web addresses, for example "saffron-court".
   slug      String   @unique
+  /// Helps travellers choose between places with rooms.
+  city      String   @default("")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -45,6 +47,10 @@ model Restaurant {
   orderItems       OrderItem[]
   reservations     Reservation[]
   reservationSlots ReservationSlot[]
+  roomTypes        RoomType[]
+  rooms            Room[]
+  stays            Stay[]
+  stayNights       StayNight[]
 
   @@map("restaurants")
 }
@@ -306,4 +312,118 @@ model ReservationSlot {
   @@index([reservationId])
   @@index([restaurantId, startsAt])
   @@map("reservation_slots")
+}
+
+enum Amenity {
+  BREAKFAST
+  WIFI
+  AIR_CONDITIONING
+  BALCONY
+  VIEW
+  BATHTUB
+  WORKSPACE
+  PARKING
+
+  @@map("amenity")
+}
+
+/// A kind of room that guests choose, such as "Courtyard Double".
+model RoomType {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  restaurantId String    @map("restaurant_id") @db.Uuid
+  name         String
+  description  String    @default("")
+  /// For example "1 king bed".
+  beds         String
+  /// The most guests one room can take.
+  sleeps       Int
+  /// For one night, whatever the number of guests.
+  pricePaise   Int       @map("price_paise")
+  amenities    Amenity[]
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  rooms      Room[]
+
+  @@unique([restaurantId, name])
+  /// Lets a room reference its type and restaurant together.
+  @@unique([id, restaurantId])
+  @@map("room_types")
+}
+
+/// One real room with a number on its door.
+model Room {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  restaurantId String   @map("restaurant_id") @db.Uuid
+  roomTypeId   String   @map("room_type_id") @db.Uuid
+  label        String
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  restaurant Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  roomType   RoomType    @relation(fields: [roomTypeId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+  stays      Stay[]
+  nights     StayNight[]
+
+  @@unique([restaurantId, label])
+  @@unique([id, restaurantId])
+  @@index([roomTypeId])
+  @@map("rooms")
+}
+
+/// A room booked for a guest. The room's name and price are copied, so later changes never
+/// alter what the guest agreed to.
+model Stay {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  restaurantId String    @map("restaurant_id") @db.Uuid
+  /// Empty once the room itself has been deleted.
+  roomId       String?   @map("room_id") @db.Uuid
+  roomLabel    String    @map("room_label")
+  roomTypeName String    @map("room_type_name")
+  /// The secret part of the address where the guest sees or cancels the stay.
+  token        String    @unique @default(uuid(4)) @db.Uuid
+  /// Chosen by the guest's browser, so sending the same form twice books once.
+  clientKey    String    @map("client_key") @db.Uuid
+  guestName    String    @map("guest_name")
+  phone        String
+  guests       Int
+  checkIn      DateTime  @map("check_in") @db.Date
+  /// The day the guest leaves. The room is free again that night.
+  checkOut     DateTime  @map("check_out") @db.Date
+  totalPaise   Int       @map("total_paise")
+  cancelledAt  DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  restaurant Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  room       Room?       @relation(fields: [roomId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+  nights     StayNight[]
+
+  @@unique([id, restaurantId])
+  @@unique([restaurantId, clientKey])
+  @@index([restaurantId, checkOut])
+  @@index([roomId])
+  @@map("stays")
+}
+
+/// One night in one room, claimed by a stay. The unique rule makes double bookings impossible.
+model StayNight {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  restaurantId String   @map("restaurant_id") @db.Uuid
+  stayId       String   @map("stay_id") @db.Uuid
+  roomId       String   @map("room_id") @db.Uuid
+  night        DateTime @db.Date
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  stay       Stay       @relation(fields: [stayId, restaurantId], references: [id, restaurantId], onDelete: Cascade)
+  room       Room       @relation(fields: [roomId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+
+  @@unique([roomId, night])
+  @@index([stayId])
+  @@index([restaurantId])
+  @@index([night])
+  @@map("stay_nights")
 }

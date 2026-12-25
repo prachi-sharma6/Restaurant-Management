@@ -1,27 +1,19 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { z } from 'zod';
 import { restaurantData } from '../auth/guards.js';
 import type { Database } from '../db/client.js';
 import { HttpError } from '../http/errors.js';
-import { parseBody, text } from '../http/input.js';
+import { parseBody } from '../http/input.js';
 import type { Live } from '../live/live.js';
 import { readMenu, sendPhoto } from '../menu/menu.js';
 import { createGuestGuard, guestTable } from './guest-guard.js';
-import { billTotal, orderDetails, placeOrder } from './orders.js';
-
-const orderSchema = z.strictObject({
-  clientKey: z.uuid(),
-  note: text(200).default(''),
-  totalPaise: z.int().min(0),
-  items: z
-    .array(z.strictObject({ dishId: z.uuid(), quantity: z.int().min(1).max(20) }))
-    .min(1)
-    .max(40)
-    .refine((items) => new Set(items.map(({ dishId }) => dishId)).size === items.length),
-});
-
-const ORDER_HELP = 'Choose at least one dish, and up to 20 of each.';
+import {
+  billTotal,
+  ORDER_HELP,
+  orderDetails,
+  orderSchema,
+  placeOrder,
+} from './orders.js';
 
 /**
  * What guests can do after scanning a table's QR code: read the menu, order, and follow their

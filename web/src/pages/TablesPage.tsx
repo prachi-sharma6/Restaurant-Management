@@ -4,6 +4,7 @@ import { EditDialog } from '../components/EditDialog';
 import { inputStyle, primaryButton, quietButton } from '../components/form';
 import { Workspace } from '../components/Workspace';
 import { api } from '../lib/api';
+import { TakeOrderDialog } from '../orders/TakeOrderDialog';
 import type { Change } from '../lib/useLoaded';
 
 interface Table {
@@ -68,6 +69,7 @@ function TableDialog({ table, change, onClose }: TableDialogProps) {
 
 function Tables({ tables, change }: { tables: Table[]; change: Change }) {
   const [editing, setEditing] = useState<{ table?: Table } | null>(null);
+  const [ordering, setOrdering] = useState<Table | null>(null);
 
   return (
     <>
@@ -88,14 +90,24 @@ function Tables({ tables, change }: { tables: Table[]; change: Change }) {
                   {table.seats} {table.seats === 1 ? 'seat' : 'seats'}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setEditing({ table })}
-                aria-label={`Edit ${table.label}`}
-                className={quietButton}
-              >
-                Edit
-              </button>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOrdering(table)}
+                  aria-label={`Take an order for ${table.label}`}
+                  className={quietButton}
+                >
+                  Take an order
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditing({ table })}
+                  aria-label={`Edit ${table.label}`}
+                  className={quietButton}
+                >
+                  Edit
+                </button>
+              </div>
             </li>
           ))}
         </ul>
@@ -113,6 +125,13 @@ function Tables({ tables, change }: { tables: Table[]; change: Change }) {
           </Link>
         )}
       </div>
+      {ordering && (
+        <TakeOrderDialog
+          table={ordering}
+          change={change}
+          onClose={() => setOrdering(null)}
+        />
+      )}
       {editing && (
         <TableDialog
           table={editing.table}

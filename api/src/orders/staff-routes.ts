@@ -5,7 +5,8 @@ import { PaymentMethod } from '../generated/prisma/client.js';
 import { HttpError } from '../http/errors.js';
 import { parseBody, parseId } from '../http/input.js';
 import type { Live } from '../live/live.js';
-import { closeBill, moveOrder } from './orders.js';
+import { readMenu } from '../menu/menu.js';
+import { closeBill, moveOrder, ORDER_HELP, orderSchema, placeOrder } from './orders.js';
 
 const kitchenSchema = z.strictObject({ status: z.enum(['PREPARING', 'READY']) });
 const waiterSchema = z.strictObject({ status: z.enum(['SERVED', 'CANCELLED']) });
@@ -31,6 +32,30 @@ export function createOrderRoutes(allow: RoleGuard, live: Live) {
     live.publish(data.restaurantId, { about: 'orders', tableId });
     res.status(204).end();
   });
+
+  /** For guests who would rather ask than use their phone. */
+  router.get('/order-menu', allow('WAITER', 'RESTAURANT_ADMIN'), async (_req, res) => {
+    res.json({ categories: await readMenu(restaurantData(res)) });
+  });
+
+  router.post(
+    '/tables/:id/orders',
+    allow('WAITER', 'RESTAURANT_ADMIN'),
+    async (req, res) => {
+      const noTable = new HttpError(404, 'NOT_FOUND', 'This table no longer exists.');
+      const tableId = parseId(req.params.id, noTable);
+      const order = parseBody(orderSchema, req.body, ORDER_HELP);
+      const data = restaurantData(res);
+      const table = await data.diningTable.findUnique({
+        where: { id: tableId },
+        select: { id: true, label: true },
+      });
+      if (!table) throw noTable;
+      const { id, isNew } = await placeOrder(data, table, order);
+      if (isNew) live.publish(data.restaurantId, { about: 'orders', tableId });
+      res.status(isNew ? 201 : 200).json({ id });
+    },
+  );
 
   router.patch('/waiter/orders/:id', allow('WAITER'), async (req, res) => {
     const id = parseId(req.params.id, noOrder());

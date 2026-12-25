@@ -34,6 +34,11 @@ const contents = async () => ({
   orders: await db.order.count(),
   bills: await db.bill.count(),
   reservations: await db.reservation.count(),
+  stays: await db.stay.findMany({
+    orderBy: { roomLabel: 'asc' },
+    select: { roomLabel: true, guestName: true, checkIn: true, checkOut: true },
+  }),
+  nights: await db.stayNight.count(),
 });
 const signIn = (role: unknown) => visitor('post', '/demo/sign-in').send({ role });
 const orderAt = async (table: string) => {
@@ -149,12 +154,15 @@ describe('Sharing the demo', () => {
 });
 
 describe('The hourly reset', () => {
+  const HALF_HOUR = 30 * 60 * 1000;
   afterEach(() => void vi.useRealTimers());
 
   it('runs at the start and on every full hour, and tells open pages', async () => {
     const live = createLive();
     const told = vi.spyOn(live, 'publish');
-    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'], now: Date.now() });
+    // Half past, far from the next reset, because waiting below also moves this clock a little.
+    const now = nextResetAt().getTime() - HALF_HOUR;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'], now });
     await orderAt('T1');
     await startDemoResets(db, live);
     expect(await db.order.count()).toBe(0);
@@ -162,9 +170,7 @@ describe('The hourly reset', () => {
 
     for (const hour of [1, 2]) {
       await orderAt('T1');
-      vi.setSystemTime(nextResetAt().getTime() - 1000);
-      // The clock was moved, so the timer still has its first waiting time to go.
-      vi.advanceTimersByTime(60 * 60 * 1000);
+      vi.advanceTimersByTime(hour === 1 ? HALF_HOUR : 2 * HALF_HOUR);
       await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(2 * hour), 5_000);
       expect(await db.order.count()).toBe(0);
     }
@@ -178,6 +184,7 @@ describe('The hourly reset', () => {
 
 describe('Resetting', () => {
   it('removes everything visitors did and keeps people signed in', async () => {
+    await resetDemoData(db);
     const before = await contents();
     expect((await orderAt('T1')).status).toBe(201);
     const { menu, tables } = sampleRestaurants[0]!;
