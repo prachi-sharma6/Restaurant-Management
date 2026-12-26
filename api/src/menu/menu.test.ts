@@ -52,7 +52,7 @@ let b: Client;
 let menuA: Category[];
 let menuB: Category[];
 const newDish = () => ({
-  name: 'Masala Chai',
+  name: 'Rose Milk',
   pricePaise: 4950,
   diet: 'VEG',
   categoryId: menuA[0]!.id,
@@ -71,17 +71,17 @@ afterAll(() => db.$disconnect());
 
 describe('Categories', () => {
   it('can be added at the end, renamed and deleted', async () => {
-    const added = await a('post', '/categories').send({ name: '  Drinks ' });
+    const added = await a('post', '/categories').send({ name: '  Snacks ' });
     expect(added.status).toBe(201);
     expect((await menuOf(a)).at(-1)).toEqual({
       id: added.body.id,
-      name: 'Drinks',
+      name: 'Snacks',
       dishes: [],
     });
 
     const path = `/categories/${added.body.id}`;
-    expect((await a('patch', path).send({ name: 'Cold drinks' })).status).toBe(204);
-    expect((await menuOf(a)).at(-1)?.name).toBe('Cold drinks');
+    expect((await a('patch', path).send({ name: 'Evening snacks' })).status).toBe(204);
+    expect((await menuOf(a)).at(-1)?.name).toBe('Evening snacks');
     expect((await a('delete', path)).status).toBe(204);
     expect(await menuOf(a)).toEqual(menuA);
   });
@@ -107,7 +107,7 @@ describe('Dishes', () => {
   it('can be added, changed, sold out and deleted', async () => {
     const added = await a('post', '/dishes').send(newDish());
     expect(added.status).toBe(201);
-    expect(dishNamed(await menuOf(a), 'Masala Chai')).toMatchObject({
+    expect(dishNamed(await menuOf(a), 'Rose Milk')).toMatchObject({
       ...newDish(),
       isAvailable: true,
       photoId: null,
@@ -117,7 +117,7 @@ describe('Dishes', () => {
     const changes = { pricePaise: 6000, categoryId: menuA[1]!.id };
     expect((await a('patch', path).send(changes)).status).toBe(204);
     expect((await a('patch', path).send({ isAvailable: false })).status).toBe(204);
-    expect(dishNamed(await menuOf(a), 'Masala Chai')).toMatchObject({
+    expect(dishNamed(await menuOf(a), 'Rose Milk')).toMatchObject({
       ...changes,
       isAvailable: false,
     });

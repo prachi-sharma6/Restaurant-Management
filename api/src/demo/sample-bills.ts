@@ -13,6 +13,22 @@ const MEALS = [
 ];
 const PAYMENTS: PaymentMethod[] = ['UPI', 'UPI', 'UPI', 'CARD', 'CARD', 'CASH'];
 
+/** What guests of the sample restaurants like best, so the made-up sales look like real ones. */
+const FAVOURITES = [
+  'Butter Naan',
+  'Paneer Butter Masala',
+  'Masala Chai',
+  'Dal Makhani',
+  'Gulab Jamun',
+  'Veg Biryani',
+  'Masala Dosa',
+  'Filter Coffee',
+  'Idli Sambar',
+  'Payasam',
+  'Vegetable Stew',
+];
+const rank = (name: string) => FAVOURITES.indexOf(name) + 1 || FAVOURITES.length + 1;
+
 /** The same numbers for the same seed, so a reset does not change last week's sales. */
 function randomFrom(seed: number) {
   let state = seed;
@@ -32,7 +48,8 @@ export async function addSampleBills(tx: Prisma.TransactionClient) {
     // One after the other, because a transaction has a single connection.
     const where = { restaurantId };
     const billingSettings = await tx.billingSettings.findUnique({ where });
-    const menuItems = await tx.menuItem.findMany({ where, orderBy: { name: 'asc' } });
+    const byName = await tx.menuItem.findMany({ where, orderBy: { name: 'asc' } });
+    const menuItems = byName.sort((a, b) => rank(a.name) - rank(b.name));
     const tables = await tx.diningTable.findMany({ where, orderBy: { label: 'asc' } });
     const user = await tx.user.findFirst({ where: { restaurantId, role: 'WAITER' } });
     const waiter = user?.name ?? '';

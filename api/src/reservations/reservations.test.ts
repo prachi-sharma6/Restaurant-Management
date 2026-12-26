@@ -330,3 +330,48 @@ describe('Who can see and change reservations', () => {
     );
   });
 });
+
+describe('A restaurant’s own page', () => {
+  it('shows the menu and rooms, and nothing private', async () => {
+    await book();
+    const res = await visitor('get', `${SAFFRON}/home`);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      restaurant: 'Saffron Court',
+      city: 'Jaipur',
+      takesReservations: true,
+      popular: [],
+    });
+    expect(res.body.categories[0].name).toBe('Starters');
+    expect(res.body.rooms.map(({ name }: { name: string }) => name)).toEqual([
+      'Courtyard Double',
+      'Family Room',
+      'Terrace Suite',
+    ]);
+    const { qrToken } = await db.diningTable.findFirstOrThrow({ where: { label: 'T1' } });
+    for (const secret of ['Meera', '98765', 'saffron.example.com', 'GSTIN', qrToken]) {
+      expect(res.text).not.toContain(secret);
+    }
+  });
+
+  it('does not exist for an unknown restaurant', async () => {
+    const res = await visitor('get', '/booking/restaurants/nowhere/home');
+    expect(res.status).toBe(404);
+  });
+
+  it('gives no photo of another restaurant', async () => {
+    const dish = await db.menuItem.findFirstOrThrow({
+      where: { restaurant: { slug: 'coastal-leaf' } },
+    });
+    const { id } = await db.dishPhoto.create({
+      data: {
+        restaurantId: dish.restaurantId,
+        menuItemId: dish.id,
+        webp: Buffer.from('photo'),
+      },
+    });
+    expect((await visitor('get', `${SAFFRON}/photos/${id}`)).status).toBe(404);
+    const own = `/booking/restaurants/coastal-leaf/photos/${id}`;
+    expect((await visitor('get', own)).status).toBe(200);
+  });
+});

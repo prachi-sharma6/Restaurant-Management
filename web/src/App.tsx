@@ -18,6 +18,9 @@ import { ReceiptPage } from './pages/ReceiptPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { ReservationPage } from './pages/ReservationPage';
 import { ReservationsPage } from './pages/ReservationsPage';
+import { RestaurantPage } from './pages/RestaurantPage';
+import { ReviewsPage } from './pages/ReviewsPage';
+import { RoomPage } from './pages/RoomPage';
 import { RoomsPage } from './pages/RoomsPage';
 import { StaffPage } from './pages/StaffPage';
 import { StatusPage } from './pages/StatusPage';
@@ -56,6 +59,8 @@ export function App() {
         {/* Must work even when the API does not, so it stays outside sign-in. */}
         <Route path="/status" element={<StatusPage />} />
         <Route path="/t/:token" element={<GuestPage />} />
+        <Route path="/room/:token" element={<RoomPage />} />
+        <Route path="/r/:slug" element={<RestaurantPage />} />
         <Route path="/book/:slug" element={<BookingPage />} />
         <Route path="/reservation/:token" element={<ReservationPage />} />
         <Route path="/stays" element={<StaysPage />} />
@@ -73,6 +78,7 @@ export function App() {
             <Route path="/admin/codes" element={<CodesPage />} />
             <Route path="/admin/reservations" element={<ReservationsPage />} />
             <Route path="/admin/rooms" element={<RoomsPage />} />
+            <Route path="/admin/reviews" element={<ReviewsPage />} />
             <Route path="/admin/staff" element={<StaffPage />} />
             <Route path="/admin/billing" element={<BillingPage />} />
             <Route path="/admin/reports" element={<ReportsPage />} />

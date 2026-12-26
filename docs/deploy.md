@@ -68,6 +68,19 @@ curl.exe -si https://YOUR-ADDRESS.onrender.com/api/demo/sign-in -H "Content-Type
 
 Change the number in `render.yaml` and push.
 
+## 4. Turn on the optional features
+
+The app works without these. Open the service on Render, then **Environment**, and add only the ones you
+want. Keys are secrets: paste them only there.
+
+| Feature               | Variables                                | Where they come from                                                                                                   |
+| --------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| AI menu assistant     | `ANTHROPIC_API_KEY`                      | A key from the [Claude Console](https://platform.claude.com). Questions cost a little; the app stops at 100 a day.     |
+| Online payment (test) | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | A free [Razorpay](https://dashboard.razorpay.com) account in **Test Mode**. The app refuses to start with a live key.  |
+| Booking emails        | `BREVO_API_KEY`, `EMAIL_FROM`            | A free [Brevo](https://www.brevo.com) account. `EMAIL_FROM` is a sender you confirmed there. At most 100 emails a day. |
+
+Render sets the app's own address for links by itself. Elsewhere, set `PUBLIC_URL`.
+
 ## Good to know
 
 - **The first visit can be slow.** Render stops a free app after 15 minutes without visitors, and starting

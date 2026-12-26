@@ -53,6 +53,8 @@ model Restaurant {
   stayNights       StayNight[]
   billingSettings  BillingSettings?
   billCounters     BillCounter[]
+  onlinePayments   OnlinePayment[]
+  reviews          Review[]
 
   @@map("restaurants")
 }
@@ -158,15 +160,17 @@ model DishPhoto {
 }
 
 model DiningTable {
-  id           String   @id @default(uuid(7)) @db.Uuid
-  restaurantId String   @map("restaurant_id") @db.Uuid
+  id           String    @id @default(uuid(7)) @db.Uuid
+  restaurantId String    @map("restaurant_id") @db.Uuid
   /// What guests and staff call it, for example "T4".
   label        String
   seats        Int
   /// The secret part of the address in this table's QR code. Changing it ends the old code.
-  qrToken      String   @unique @default(uuid(4)) @map("qr_token") @db.Uuid
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  qrToken      String    @unique @default(uuid(4)) @map("qr_token") @db.Uuid
+  /// When guests asked for a waiter. Empty once a waiter has answered.
+  calledAt     DateTime? @map("called_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   restaurant       Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
   bills            Bill[]
@@ -183,6 +187,15 @@ enum PaymentMethod {
   CASH
   CARD
   UPI
+  /// Through the payment page. Waiters can't choose this one.
+  ONLINE
+}
+
+enum OnlinePaymentStatus {
+  PENDING
+  PAID
+  /// Cancelled or expired without a payment.
+  CLOSED
 }
 
 enum OrderStatus {
@@ -201,6 +214,10 @@ model Bill {
   tableId       String?        @map("table_id") @db.Uuid
   /// The table while the bill is open, then empty. Being unique, it allows one open bill per table.
   openTableId   String?        @unique @map("open_table_id") @db.Uuid
+  /// For room service, the stay takes the place of the table.
+  stayId        String?        @map("stay_id") @db.Uuid
+  openStayId    String?        @unique @map("open_stay_id") @db.Uuid
+  /// The table or room as staff and receipts name it.
   tableLabel    String         @map("table_label")
   closedAt      DateTime?      @map("closed_at") @db.Timestamptz(3)
   /// Fixed when the bill is closed.
@@ -233,15 +250,19 @@ model Bill {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  restaurant Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
-  table      DiningTable? @relation(fields: [tableId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
-  orders     Order[]
+  restaurant     Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  table          DiningTable?    @relation(fields: [tableId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+  stay           Stay?           @relation(fields: [stayId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+  orders         Order[]
+  onlinePayments OnlinePayment[]
+  review         Review?
 
   @@unique([id, restaurantId])
   @@unique([restaurantId, financialYear, number])
   @@index([restaurantId, closedAt])
   @@index([restaurantId, businessDate])
   @@index([tableId])
+  @@index([stayId])
   @@map("bills")
 }
 
@@ -391,19 +412,21 @@ enum Amenity {
 
 /// A kind of room that guests choose, such as "Courtyard Double".
 model RoomType {
-  id           String    @id @default(uuid(7)) @db.Uuid
-  restaurantId String    @map("restaurant_id") @db.Uuid
-  name         String
-  description  String    @default("")
+  id                String    @id @default(uuid(7)) @db.Uuid
+  restaurantId      String    @map("restaurant_id") @db.Uuid
+  name              String
+  description       String    @default("")
   /// For example "1 king bed".
-  beds         String
+  beds              String
   /// The most guests one room can take.
-  sleeps       Int
+  sleeps            Int
   /// For one night, whatever the number of guests.
-  pricePaise   Int       @map("price_paise")
-  amenities    Amenity[]
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  pricePaise        Int       @map("price_paise")
+  /// For Friday and Saturday nights. Empty when every night costs the same.
+  weekendPricePaise Int?      @map("weekend_price_paise")
+  amenities         Amenity[]
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
   rooms      Room[]
@@ -420,6 +443,8 @@ model Room {
   restaurantId String   @map("restaurant_id") @db.Uuid
   roomTypeId   String   @map("room_type_id") @db.Uuid
   label        String
+  /// The secret part of the address in the room's QR code.
+  qrToken      String   @unique @default(uuid(4)) @map("qr_token") @db.Uuid
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -445,6 +470,10 @@ model Stay {
   roomTypeName String    @map("room_type_name")
   /// The secret part of the address where the guest sees or cancels the stay.
   token        String    @unique @default(uuid(4)) @db.Uuid
+  /// Lets the guest order to the room, and nothing else, while they are staying.
+  orderToken   String    @unique @default(uuid(4)) @map("order_token") @db.Uuid
+  /// When the guest asked for room service, until a waiter answers.
+  calledAt     DateTime? @map("called_at") @db.Timestamptz(3)
   /// Chosen by the guest's browser, so sending the same form twice books once.
   clientKey    String    @map("client_key") @db.Uuid
   guestName    String    @map("guest_name")
@@ -461,6 +490,8 @@ model Stay {
   restaurant Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
   room       Room?       @relation(fields: [roomId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
   nights     StayNight[]
+  bills      Bill[]
+  review     Review?
 
   @@unique([id, restaurantId])
   @@unique([restaurantId, clientKey])
@@ -488,4 +519,50 @@ model StayNight {
   @@index([restaurantId])
   @@index([night])
   @@map("stay_nights")
+}
+
+/// A payment page made for one bill. The payment service keeps the card and UPI details.
+model OnlinePayment {
+  id           String              @id @db.Uuid
+  restaurantId String              @map("restaurant_id") @db.Uuid
+  billId       String              @map("bill_id") @db.Uuid
+  /// The payment service's own id.
+  linkId       String              @unique @map("link_id")
+  url          String
+  amountPaise  Int                 @map("amount_paise")
+  status       OnlinePaymentStatus @default(PENDING)
+  expiresAt    DateTime            @map("expires_at") @db.Timestamptz(3)
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  bill       Bill       @relation(fields: [billId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+
+  @@index([restaurantId])
+  @@index([billId])
+  @@map("online_payments")
+}
+
+/// Written after a paid bill or a stay, so every review comes from a real guest.
+model Review {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  restaurantId String    @map("restaurant_id") @db.Uuid
+  billId       String?   @unique @map("bill_id") @db.Uuid
+  stayId       String?   @unique @map("stay_id") @db.Uuid
+  /// 1 to 5 stars.
+  rating       Int
+  comment      String    @default("")
+  /// Hides the comment. The stars still count.
+  hiddenAt     DateTime? @map("hidden_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  bill       Bill?      @relation(fields: [billId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+  stay       Stay?      @relation(fields: [stayId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+
+  @@unique([billId, restaurantId])
+  @@unique([stayId, restaurantId])
+  @@index([restaurantId, createdAt])
+  @@map("reviews")
 }

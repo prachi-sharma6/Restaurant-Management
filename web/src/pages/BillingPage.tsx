@@ -44,7 +44,7 @@ function OpenBills({ bills, change }: { bills: OpenBill[]; change: Change }) {
   const close = () => setChangingId('');
 
   if (bills.length === 0) {
-    return <p className="mt-3 text-lg text-muted">No table has an open bill.</p>;
+    return <p className="mt-3 text-lg text-muted">No bill is open.</p>;
   }
   return (
     <>

@@ -1,10 +1,22 @@
+import { createAssistant } from './assistant/assistant.js';
+import { createClaude } from './assistant/claude.js';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { createDatabase } from './db/client.js';
+import { createBrevo, createMailer } from './email/mailer.js';
+import { createRazorpay } from './payments/razorpay.js';
 import { startDemoResets } from './demo/reset.js';
 import { createLive } from './live/live.js';
 
-const { port, databaseUrl, isProduction, isDemo, webRoot, trustProxy } = loadConfig();
+/** Each question costs a little money, and anyone can open the public demo. */
+const AI_QUESTIONS_PER_DAY = 100;
+
+/** Anyone can type any address into the public demo. */
+const EMAILS_PER_DAY = 100;
+
+const config = loadConfig();
+const { razorpay, brevo } = config;
+const { port, databaseUrl, isProduction, isDemo, webRoot, trustProxy } = config;
 const db = createDatabase(databaseUrl);
 const live = createLive();
 if (isDemo) await startDemoResets(db, live);
@@ -15,6 +27,16 @@ const app = createApp({
   trustProxy,
   isDemo,
   live,
+  assistant: createAssistant({
+    ask: config.anthropicKey ? createClaude(config.anthropicKey) : undefined,
+    perDay: AI_QUESTIONS_PER_DAY,
+  }),
+  paymentProvider: razorpay && createRazorpay(razorpay.keyId, razorpay.keySecret),
+  mailer: createMailer({
+    send: brevo && createBrevo(brevo.apiKey, brevo.from),
+    perDay: EMAILS_PER_DAY,
+  }),
+  publicUrl: config.publicUrl ?? `http://localhost:${port}`,
 });
 
 const server = app.listen(port, (error) => {

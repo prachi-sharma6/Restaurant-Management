@@ -12,6 +12,13 @@ import { HttpError } from '../http/errors.js';
 import { text } from '../http/input.js';
 import { dateInIndia } from '../reservations/times.js';
 
+/** Where an order goes: a table, or a guest's room for as long as they stay. */
+export interface Place {
+  id: string;
+  label: string;
+  isRoom: boolean;
+}
+
 /** An order as a guest's phone or a waiter sends it. */
 export const orderSchema = z.strictObject({
   clientKey: z.uuid(),
@@ -27,7 +34,7 @@ export const orderSchema = z.strictObject({
 export type NewOrder = z.output<typeof orderSchema>;
 export const ORDER_HELP = 'Choose at least one dish, and up to 20 of each.';
 
-const UNFINISHED: OrderStatus[] = ['NEW', 'PREPARING', 'READY'];
+export const UNFINISHED: OrderStatus[] = ['NEW', 'PREPARING', 'READY'];
 
 /** Which statuses an order may come from. */
 const COMES_FROM: Record<Exclude<OrderStatus, 'NEW'>, OrderStatus[]> = {
@@ -60,7 +67,7 @@ export const billSubtotal = (orders: { status: OrderStatus; items: Priced[] }[])
 const isPrismaError = (error: unknown, code: string) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
 
-/** Another request opened or closed the table's bill at the same moment. */
+/** Another request opened or closed the same bill at the same moment. */
 class BillMoved extends Error {}
 
 /**
@@ -83,12 +90,11 @@ export async function lockBillToChange(tx: RestaurantTables, id: string) {
   throw new HttpError(404, 'NOT_FOUND', 'This bill no longer exists.');
 }
 
-async function openBill(
-  tx: RestaurantTables,
-  restaurantId: string,
-  table: { id: string; label: string },
-) {
-  const current = await tx.bill.findUnique({ where: { openTableId: table.id } });
+async function openBill(tx: RestaurantTables, restaurantId: string, place: Place) {
+  const { id: placeId, label: tableLabel, isRoom } = place;
+  const current = await tx.bill.findUnique({
+    where: isRoom ? { openStayId: placeId } : { openTableId: placeId },
+  });
   if (current) {
     if (!(await lockOpenBill(tx, current.id))) throw new BillMoved();
     return current.id;
@@ -96,9 +102,10 @@ async function openBill(
   const { id } = await tx.bill.create({
     data: {
       restaurantId,
-      tableId: table.id,
-      openTableId: table.id,
-      tableLabel: table.label,
+      tableLabel,
+      ...(isRoom
+        ? { stayId: placeId, openStayId: placeId }
+        : { tableId: placeId, openTableId: placeId }),
     },
   });
   return id;
@@ -107,7 +114,7 @@ async function openBill(
 async function addOrder(
   tx: RestaurantTables,
   restaurantId: string,
-  table: { id: string; label: string },
+  place: Place,
   { clientKey, note, totalPaise, items }: NewOrder,
 ) {
   const dishes = await tx.menuItem.findMany({
@@ -141,7 +148,7 @@ async function addOrder(
     );
   }
 
-  const billId = await openBill(tx, restaurantId, table);
+  const billId = await openBill(tx, restaurantId, place);
   const number = (await tx.order.count({ where: { billId } })) + 1;
   const { id } = await tx.order.create({
     data: { restaurantId, billId, number, clientKey, note },
@@ -153,11 +160,7 @@ async function addOrder(
 }
 
 /** Saves an order. The same order sent twice, even at the same moment, is saved once. */
-export async function placeOrder(
-  data: RestaurantData,
-  table: { id: string; label: string },
-  order: NewOrder,
-) {
+export async function placeOrder(data: RestaurantData, place: Place, order: NewOrder) {
   const { restaurantId } = data;
   const { clientKey } = order;
   for (let attempt = 1; ; attempt++) {
@@ -166,20 +169,24 @@ export async function placeOrder(
     });
     if (saved) return { id: saved.id, isNew: false };
     try {
-      const id = await data.transaction((tx) => addOrder(tx, restaurantId, table, order));
+      const id = await data.transaction((tx) => addOrder(tx, restaurantId, place, order));
       return { id, isNew: true };
     } catch (error) {
       if (isPrismaError(error, 'P2003')) {
-        throw new HttpError(404, 'NOT_FOUND', 'This table no longer exists.');
+        throw new HttpError(
+          404,
+          'NOT_FOUND',
+          `This ${place.isRoom ? 'stay' : 'table'} no longer exists.`,
+        );
       }
-      // Two first orders for one table, or a bill closed just now: look again.
+      // Two first orders for one place, or a bill closed just now: look again.
       const canRetry = error instanceof BillMoved || isPrismaError(error, 'P2002');
       if (!canRetry || attempt === 5) throw error;
     }
   }
 }
 
-/** Moves an order on. Returns the table it belongs to. */
+/** Moves an order on. Returns the id of its table or stay. */
 export async function moveOrder(
   data: RestaurantData,
   id: string,
@@ -192,7 +199,7 @@ export async function moveOrder(
   });
   const order = await data.order.findUnique({
     where: { id },
-    select: { status: true, bill: { select: { tableId: true } } },
+    select: { status: true, bill: { select: { tableId: true, stayId: true } } },
   });
   if (!order) throw new HttpError(404, 'NOT_FOUND', 'This order no longer exists.');
   // Pressing twice, or a retry after a lost answer, is not a problem.
@@ -203,7 +210,7 @@ export async function moveOrder(
       'Someone else has already changed this order.',
     );
   }
-  return order.bill.tableId;
+  return order.bill.tableId ?? order.bill.stayId;
 }
 
 interface Payment {
@@ -213,7 +220,7 @@ interface Payment {
   closedBy: string;
 }
 
-/** Closes a bill once everything is served. Returns the table it belongs to. */
+/** Closes a bill once everything is served. Returns the id of its table or stay. */
 export function closeBill(data: RestaurantData, id: string, payment: Payment) {
   return data.transaction(async (tx) => {
     await lockBillToChange(tx, id);
@@ -258,12 +265,13 @@ export function closeBill(data: RestaurantData, id: string, payment: Payment) {
         ? await takeBillNumber(tx, data.restaurantId, financialYear)
         : null;
     const closedAt = new Date();
-    const { tableId } = await tx.bill.update({
+    const { tableId, stayId } = await tx.bill.update({
       where: { id },
       data: {
         ...amounts,
         closedAt,
         openTableId: null,
+        openStayId: null,
         number,
         financialYear: number && financialYear,
         businessDate: new Date(date),
@@ -274,6 +282,6 @@ export function closeBill(data: RestaurantData, id: string, payment: Payment) {
         paymentMethod: totalPaise > 0 ? payment.paymentMethod : null,
       },
     });
-    return tableId;
+    return tableId ?? stayId;
   });
 }

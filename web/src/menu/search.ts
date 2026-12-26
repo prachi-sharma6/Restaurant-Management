@@ -6,7 +6,7 @@ const wordsOf = (text: string) =>
 
 /**
  * How well a name fits what someone typed. Lower is better, and null means not at all.
- * "but ch" and "bc" both find Butter Chicken.
+ * "dal ma" and "dm" both find Dal Makhani.
  */
 function rank(typed: string, name: string): number | null {
   const query = wordsOf(typed);

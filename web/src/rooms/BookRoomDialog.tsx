@@ -1,5 +1,6 @@
 import { type SubmitEvent, useRef } from 'react';
 import { useNavigate } from 'react-router';
+import { EmailField, emailFrom } from '../components/EmailField';
 import { Dialog } from '../components/Dialog';
 import { inputStyle, primaryButton, quietButton } from '../components/form';
 import { api } from '../lib/api';
@@ -12,8 +13,10 @@ import {
   formatDate,
   type FreeRoom,
   guestsText,
+  mixedPrices,
   nightsText,
   placeText,
+  samePrice,
 } from './rooms';
 
 interface BookRoomDialogProps {
@@ -21,6 +24,7 @@ interface BookRoomDialogProps {
   checkIn: string;
   checkOut: string;
   guests: number;
+  sendsEmail: boolean;
   change: Change;
   onClose: () => void;
 }
@@ -30,6 +34,7 @@ export function BookRoomDialog({
   checkIn,
   checkOut,
   guests,
+  sendsEmail,
   change,
   onClose,
 }: BookRoomDialogProps) {
@@ -38,6 +43,7 @@ export function BookRoomDialog({
   // The same details keep their key, so a retry after a lost answer books once.
   const sent = useRef({ details: '', key: '' });
   const nights = countNights(checkIn, checkOut);
+  const nightPrice = samePrice(room, nights);
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -49,6 +55,7 @@ export function BookRoomDialog({
       totalPaise: room.totalPaise,
       guestName: form.get('guestName'),
       phone: form.get('phone'),
+      email: emailFrom(form),
     };
     const text = JSON.stringify(details);
     if (sent.current.details !== text) sent.current = { details: text, key: newKey() };
@@ -79,7 +86,9 @@ export function BookRoomDialog({
         </div>
         <div className="col-span-2 flex flex-wrap justify-between gap-x-4 border-t border-line pt-4">
           <dt>
-            {nightsText(nights)} × {formatPrice(room.pricePaise)}
+            {nightPrice
+              ? `${nightsText(nights)} × ${formatPrice(nightPrice)}`
+              : `${nightsText(nights)}, ${mixedPrices(room)}`}
             <span className="block text-base text-muted">{guestsText(guests)}</span>
           </dt>
           <dd className="font-display text-3xl font-bold text-leaf tabular-nums">
@@ -111,6 +120,7 @@ export function BookRoomDialog({
             />
           </label>
         </div>
+        {sendsEmail && <EmailField />}
         <p className="mt-4">
           Pay at the hotel. You can cancel here for free until the day before you arrive.
         </p>

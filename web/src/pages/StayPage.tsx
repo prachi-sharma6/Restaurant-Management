@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { LoadFailed, Loading } from '../components/Feedback';
-import { dangerButton } from '../components/form';
+import { dangerButton, primaryButton } from '../components/form';
 import { api } from '../lib/api';
 import { type Change, useLoaded } from '../lib/useLoaded';
 import { formatPrice } from '../menu/menu';
 import { useAction } from '../orders/useAction';
 import { GuestFrame } from '../reservations/GuestFrame';
+import { ReviewForm } from '../reviews/ReviewForm';
 import {
   countNights,
   formatDate,
@@ -27,6 +28,9 @@ interface Stay {
   totalPaise: number;
   cancelledAt: string | null;
   canCancel: boolean;
+  /** Opens room service. Only set while the guest is staying. */
+  orderToken: string | null;
+  canReview: boolean;
 }
 
 const link =
@@ -68,6 +72,14 @@ function Details({ token, stay, change }: { token: string; stay: Stay; change: C
           Save this page’s address: it is the only way to see or cancel your booking.
         </p>
       )}
+      {stay.orderToken && (
+        <Link
+          to={`/t/${stay.orderToken}`}
+          className={`${primaryButton} mt-6 inline-flex items-center`}
+        >
+          Order food to your room
+        </Link>
+      )}
       {stay.canCancel && (
         <button
           type="button"
@@ -77,6 +89,12 @@ function Details({ token, stay, change }: { token: string; stay: Stay; change: C
         >
           {confirming ? 'Yes, cancel my booking' : 'Cancel booking'}
         </button>
+      )}
+      {stay.canReview && (
+        <ReviewForm
+          title="How is your stay?"
+          send={(json) => api(`/stays/booking/${token}/review`, { method: 'POST', json })}
+        />
       )}
       {error && (
         <p role="alert" className="mt-4 rounded-lg bg-chili-soft p-4 text-chili">

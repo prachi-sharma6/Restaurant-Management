@@ -30,6 +30,8 @@ const tables: Table[] = [
   'stayNight',
   'billingSettings',
   'billCounter',
+  'onlinePayment',
+  'review',
 ];
 
 /** The tables have different types but share these operations, which is all we need here. */
@@ -80,6 +82,18 @@ beforeAll(async () => {
     const bill = await db.bill.create({
       data: { restaurantId, tableId, openTableId: tableId, tableLabel: label },
     });
+    await db.onlinePayment.create({
+      data: {
+        id: crypto.randomUUID(),
+        restaurantId,
+        billId: bill.id,
+        linkId: crypto.randomUUID(),
+        url: 'https://pay.example.com',
+        amountPaise: 100,
+        expiresAt: new Date('2030-01-01'),
+      },
+    });
+    await db.review.create({ data: { restaurantId, billId: bill.id, rating: 5 } });
     const order = await db.order.create({
       data: {
         restaurantId,
@@ -271,7 +285,7 @@ describe('Restaurant data', () => {
   it('changes only its own rows when no filter is given', async () => {
     const before = await everythingInB();
     const { count } = await dataA.menuItem.updateMany({ data: { isAvailable: false } });
-    expect(count).toBe(9);
+    expect(count).toBe(47);
     expect(await everythingInB()).toEqual(before);
   });
 

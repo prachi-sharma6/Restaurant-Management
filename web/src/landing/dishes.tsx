@@ -49,30 +49,37 @@ const Coriander = ({ at }: { at: [number, number][] }) =>
 /** Dishes and prices from the sample menu of Saffron Court. */
 export const DISHES: ThaliDish[] = [
   {
-    name: 'Butter Chicken',
-    pricePaise: 37900,
+    name: 'Palak Paneer',
+    pricePaise: 27900,
     x: 24,
     y: 32,
     picture: (
-      <Bowl id="bowl-chicken" gravy="#d9591f">
+      <Bowl id="bowl-palak" gravy="#47742c">
         <path
-          d="M30 42q8-12 20-6q8 6 0 13q-12 8-20-7zM52 60q6-12 18-6q7 8-2 14q-12 5-16-8zM28 66q4-9 14-5q5 7-3 11q-9 3-11-6z"
-          fill="#a93d12"
-        />
-        <path
-          d="M22 54c12-10 20 10 32 0s16-12 24-4"
+          d="M20 56c12-12 20 8 32-2s18-12 28-2"
           fill="none"
-          stroke="#fff1d6"
+          stroke="#7ba052"
           strokeWidth="4"
           strokeLinecap="round"
         />
-        <Coriander
-          at={[
-            [46, 34],
-            [66, 46],
-            [44, 72],
-          ]}
-        />
+        {[
+          [34, 36, -14],
+          [60, 34, 18],
+          [47, 53, 6],
+          [28, 62, 24],
+          [66, 64, -20],
+        ].map(([x, y, turn]) => (
+          <g key={x} transform={`rotate(${turn} ${x} ${y})`}>
+            <rect x={x! - 8} y={y! - 7} width="17" height="16" rx="3" fill="#2f5220" />
+            <rect x={x! - 8} y={y! - 8} width="16" height="15" rx="3" fill="#fff4dc" />
+            <path
+              d={`M${x! - 4} ${y! - 3}h7`}
+              stroke="#e0b878"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+            />
+          </g>
+        ))}
       </Bowl>
     ),
   },

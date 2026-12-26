@@ -84,10 +84,10 @@ try {
   await order('T4', ['Kadhai Paneer', 'Tandoori Roti', 'Gulab Jamun']);
   await ticket('T4').getByRole('button', { name: 'Start cooking' }).click();
   await ticket('T4').getByRole('button', { name: 'Ready to serve' }).click();
-  const guest = await order('T1', ['Butter Chicken', 'Butter Naan'], 'Less spicy');
+  const guest = await order('T1', ['Palak Paneer', 'Butter Naan'], 'Less spicy');
   await ticket('T1').getByRole('button', { name: 'Start cooking' }).click();
   await order('T2', ['Dal Makhani', 'Tandoori Roti']);
-  await order('T3', ['Egg Curry', 'Butter Naan', 'Paneer Tikka']);
+  await order('T3', ['Malai Kofta', 'Butter Naan', 'Paneer Tikka']);
 
   await guest.getByText('Being cooked').waitFor();
   await ticket('T3').waitFor();

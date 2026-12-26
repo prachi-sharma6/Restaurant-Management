@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import type { BillAmounts } from '../billing/billing';
 import { BillLines } from '../billing/BillLines';
 import { Dialog } from '../components/Dialog';
@@ -7,18 +7,33 @@ import { type StepperProps, Stepper } from '../components/Stepper';
 import { DietMark } from '../components/DietMark';
 import { LoadFailed, Loading } from '../components/Feedback';
 import { inputStyle, primaryButton, quietButton } from '../components/form';
+import { type Advice, AskMenu } from '../guest/AskMenu';
+import { PaymentResult, PayOnline } from '../guest/OnlinePayment';
 import { useCart } from '../guest/useCart';
 import { api } from '../lib/api';
+import { DishPicture } from '../menu/DishPicture';
 import { type Change, useLoaded } from '../lib/useLoaded';
 import { type Category, type Dish, formatPrice } from '../menu/menu';
+import { searchByName } from '../menu/search';
 import type { Order, OrderStatus } from '../orders/orders';
 import { useAction } from '../orders/useAction';
+import { ReviewForm } from '../reviews/ReviewForm';
 
 interface GuestData extends BillAmounts {
   restaurant: string;
+  slug: string;
+  /** The table's or room's name. */
   table: string;
+  isRoom: boolean;
+  /** When these guests asked for a waiter who has not answered yet. */
+  calledAt: string | null;
+  /** Ids of the dishes guests order most. */
+  popular: string[];
   categories: Category[];
   orders: Order[];
+  canPayOnline: boolean;
+  /** Already paid through the payment page, for example before a last order. */
+  paidOnlinePaise: number;
 }
 
 const STATUS: Record<OrderStatus, string> = {
@@ -29,7 +44,41 @@ const STATUS: Record<OrderStatus, string> = {
   CANCELLED: 'Cancelled',
 };
 
-function DishCard({ dish, token, ...stepper }: StepperProps & { token: string }) {
+function CallWaiter({ token, data, change }: MenuProps) {
+  const { busy, error, run } = useAction();
+  return (
+    <div className="mt-5">
+      {data.calledAt ? (
+        <p role="status" className="flex min-h-11 items-center text-lg font-semibold">
+          We’ve told a waiter. Someone will come to your {data.isRoom ? 'room' : 'table'}.
+        </p>
+      ) : (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            run(() => change(() => api(`/guest/${token}/call`, { method: 'POST' })))
+          }
+          className="min-h-11 rounded-lg border-2 border-white px-5 font-bold hover:bg-white hover:text-leaf disabled:opacity-60"
+        >
+          {busy ? 'Calling…' : 'Call a waiter'}
+        </button>
+      )}
+      {error && (
+        <p role="alert" className="mt-3 font-semibold">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface DishCardProps extends StepperProps {
+  token: string;
+  isPopular: boolean;
+}
+
+function DishCard({ dish, token, isPopular, ...stepper }: DishCardProps) {
   return (
     <li className="flex gap-4 border-t border-line py-5 first:border-t-0">
       <div className="min-w-0 flex-1">
@@ -39,6 +88,11 @@ function DishCard({ dish, token, ...stepper }: StepperProps & { token: string })
           </span>
           <span className="min-w-0 break-words">{dish.name}</span>
         </h3>
+        {isPopular && (
+          <p className="mt-1.5 inline-block rounded-md bg-saffron-soft px-2 py-0.5 text-sm font-bold">
+            Most ordered
+          </p>
+        )}
         {dish.description && (
           <p className="mt-1 break-words text-muted">{dish.description}</p>
         )}
@@ -47,12 +101,17 @@ function DishCard({ dish, token, ...stepper }: StepperProps & { token: string })
         </p>
       </div>
       <div className="flex shrink-0 flex-col items-center justify-center gap-3">
-        {dish.photoId && (
+        {dish.photoId ? (
           <img
             src={`/api/guest/${token}/photos/${dish.photoId}`}
             alt=""
             loading="lazy"
             className={`size-28 rounded-xl object-cover ${dish.isAvailable ? '' : 'grayscale'}`}
+          />
+        ) : (
+          <DishPicture
+            name={dish.name}
+            className={`size-20 ${dish.isAvailable ? '' : 'grayscale'}`}
           />
         )}
         {dish.isAvailable ? (
@@ -65,7 +124,11 @@ function DishCard({ dish, token, ...stepper }: StepperProps & { token: string })
   );
 }
 
-function PlacedOrders({ data }: { data: GuestData }) {
+function PlacedOrders({ token, data }: { token: string; data: GuestData }) {
+  const leftPaise = data.totalPaise - data.paidOnlinePaise;
+  const isAllServed = data.orders.every(
+    ({ status }) => status === 'SERVED' || status === 'CANCELLED',
+  );
   return (
     <section aria-labelledby="orders-title" className="mb-10">
       <div className="rounded-t-xl bg-surface p-5">
@@ -93,7 +156,19 @@ function PlacedOrders({ data }: { data: GuestData }) {
         <div className="mt-2 border-t border-line pt-3">
           <BillLines bill={data} />
         </div>
-        <p className="mt-2 text-muted">Ask a waiter when you want to pay.</p>
+        {data.paidOnlinePaise > 0 && (
+          <p className="mt-2 text-lg font-semibold">
+            Paid online: {formatPrice(data.paidOnlinePaise)}
+          </p>
+        )}
+        {data.canPayOnline && isAllServed && leftPaise > 0 && (
+          <PayOnline token={token} leftPaise={leftPaise} />
+        )}
+        <p className="mt-2 text-muted">
+          {data.isRoom
+            ? 'Your orders stay on one bill. Pay when it suits you, before you leave.'
+            : 'Ask a waiter when you want to pay.'}
+        </p>
       </div>
       <div aria-hidden className="ticket-edge" />
     </section>
@@ -108,13 +183,24 @@ interface MenuProps {
 
 function GuestMenu({ token, data, change }: MenuProps) {
   const cart = useCart(token);
+  const paymentId = useSearchParams()[0].get('payment');
+  // Remembered while the page is open, so the thank you stays after the key is forgotten.
+  const [visitKey, setVisitKey] = useState(cart.placedKey);
   const { busy, error, run } = useAction();
   const [reviewing, setReviewing] = useState(false);
   const [justSent, setJustSent] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [advice, setAdvice] = useState<Advice | null>(null);
 
-  const chosen = data.categories
-    .flatMap(({ dishes }) => dishes)
-    .filter(({ id }) => cart.quantities[id]);
+  const allDishes = data.categories.flatMap(({ dishes }) => dishes);
+  const isSearching = typed.trim() !== '';
+  const isAdvised = !isSearching && advice !== null;
+  const isFiltered = isSearching || isAdvised;
+  const found = isSearching
+    ? searchByName(typed, allDishes)
+    : (advice?.dishIds.flatMap((id) => allDishes.find((dish) => dish.id === id) ?? []) ??
+      []);
+  const chosen = allDishes.filter(({ id }) => cart.quantities[id]);
   const lines = chosen.filter((dish) => dish.isAvailable);
   const soldOut = chosen.filter((dish) => !dish.isAvailable);
   const count = lines.reduce((sum, { id }) => sum + cart.quantities[id]!, 0);
@@ -134,12 +220,16 @@ function GuestMenu({ token, data, change }: MenuProps) {
       await change(() =>
         api(`/guest/${token}/orders`, { method: 'POST', json: { ...order, clientKey } }),
       );
-      cart.clear();
+      cart.clear(clientKey);
+      setVisitKey(clientKey);
       setReviewing(false);
+      setTyped('');
+      setAdvice(null);
       setJustSent(true);
       window.scrollTo({ top: 0 });
     });
 
+  const isPopular = (dish: Dish) => data.popular.includes(dish.id);
   const stepperFor = (dish: Dish) => ({
     dish,
     quantity: cart.quantities[dish.id] ?? 0,
@@ -151,35 +241,67 @@ function GuestMenu({ token, data, change }: MenuProps) {
 
   return (
     <div className={count > 0 ? 'pb-28' : 'pb-10'}>
-      <header className="bg-leaf px-5 pt-8 pb-7 text-white">
+      <header className="bg-leaf px-5 pt-8 pb-7 text-white [&_:focus-visible]:outline-white">
         <div className="mx-auto max-w-2xl">
-          <p className="text-lg text-white/85">Table {data.table}</p>
+          <p className="text-lg text-white/85">
+            {data.isRoom ? data.table : `Table ${data.table}`}
+          </p>
           <h1 className="font-display text-4xl font-bold tracking-tight text-balance break-words">
             {data.restaurant}
           </h1>
+          <CallWaiter token={token} data={data} change={change} />
         </div>
       </header>
 
       {data.categories.length > 0 && (
-        <nav
-          aria-label="Menu"
-          className="sticky top-0 z-10 border-b border-line bg-surface"
-        >
-          <div className="mx-auto flex max-w-2xl gap-6 overflow-x-auto px-5">
-            {data.categories.map(({ id, name }) => (
-              <a
-                key={id}
-                href={`#${id}`}
-                className="flex min-h-13 shrink-0 items-center text-lg font-semibold hover:text-leaf"
-              >
-                {name}
-              </a>
-            ))}
+        <div className="sticky top-0 z-10 border-b border-line bg-surface">
+          <div role="search" className="mx-auto max-w-2xl px-5 pt-3 pb-1">
+            <input
+              type="search"
+              aria-label="Search dishes"
+              placeholder="Search dishes, such as paneer"
+              autoComplete="off"
+              value={typed}
+              onChange={(event) => {
+                setTyped(event.target.value);
+                // The best match is first, so it must not stay hidden above the screen.
+                window.scrollTo({ top: 0 });
+              }}
+              className={inputStyle}
+            />
           </div>
-        </nav>
+          {!isFiltered && (
+            <nav
+              aria-label="Menu"
+              className="mx-auto flex max-w-2xl gap-6 overflow-x-auto px-5"
+            >
+              {data.categories.map(({ id, name }) => (
+                <a
+                  key={id}
+                  href={`#${id}`}
+                  className="flex min-h-13 shrink-0 items-center text-lg font-semibold hover:text-leaf"
+                >
+                  {name}
+                </a>
+              ))}
+            </nav>
+          )}
+        </div>
       )}
 
       <main className="mx-auto max-w-2xl px-5 pt-7">
+        {paymentId && <PaymentResult token={token} id={paymentId} change={change} />}
+        {visitKey && data.orders.length === 0 && (
+          <ReviewForm
+            key={visitKey}
+            title="How was it?"
+            send={async (review) => {
+              const json = { ...review, orderKey: visitKey };
+              await api(`/guest/${token}/review`, { method: 'POST', json });
+              cart.forgetVisit();
+            }}
+          />
+        )}
         {justSent && data.orders.at(-1)?.status === 'NEW' && (
           <p
             role="status"
@@ -188,14 +310,69 @@ function GuestMenu({ token, data, change }: MenuProps) {
             Your order is with the kitchen.
           </p>
         )}
-        {data.orders.length > 0 && <PlacedOrders data={data} />}
+        {!isFiltered && data.orders.length > 0 && (
+          <PlacedOrders token={token} data={data} />
+        )}
         {data.categories.length === 0 && <p className="text-lg">The menu is empty.</p>}
-        {data.categories.map(({ id, name, dishes }) => (
-          <section key={id} id={id} aria-label={name} className="mb-9 scroll-mt-20">
+        {!isFiltered && data.categories.length > 0 && (
+          <AskMenu
+            token={token}
+            onAdvice={(answer) => {
+              setAdvice(answer);
+              window.scrollTo({ top: 0 });
+            }}
+          />
+        )}
+        {isFiltered && (
+          <section aria-label="Dishes found" className="mb-9">
+            {isAdvised && (
+              <div role="status">
+                <p className="text-xl font-semibold break-words">{advice.reply}</p>
+                <p className="mt-1 text-muted">
+                  {advice.source === 'ai'
+                    ? 'Suggested by AI, which can be wrong. A waiter knows best.'
+                    : 'Matched with the words on our menu.'}
+                </p>
+              </div>
+            )}
+            <p role="status" hidden={isAdvised} className="text-lg text-muted">
+              {found.length === 0
+                ? 'No dish matches this. Try a shorter word.'
+                : `${found.length} ${found.length === 1 ? 'dish' : 'dishes'} found`}
+            </p>
+            <ul>
+              {found.map((dish) => (
+                <DishCard
+                  key={dish.id}
+                  token={token}
+                  isPopular={isPopular(dish)}
+                  {...stepperFor(dish)}
+                />
+              ))}
+            </ul>
+            <button
+              type="button"
+              onClick={() => {
+                setTyped('');
+                setAdvice(null);
+              }}
+              className={`${quietButton} mt-3`}
+            >
+              Show the whole menu
+            </button>
+          </section>
+        )}
+        {(isFiltered ? [] : data.categories).map(({ id, name, dishes }) => (
+          <section key={id} id={id} aria-label={name} className="mb-9 scroll-mt-36">
             <h2 className="font-display text-3xl font-bold tracking-tight">{name}</h2>
             <ul>
               {dishes.map((dish) => (
-                <DishCard key={dish.id} token={token} {...stepperFor(dish)} />
+                <DishCard
+                  key={dish.id}
+                  token={token}
+                  isPopular={isPopular(dish)}
+                  {...stepperFor(dish)}
+                />
               ))}
             </ul>
           </section>

@@ -20,6 +20,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/api/package.json /app/api/prisma.config.ts ./api/
 COPY --from=build /app/api/prisma ./api/prisma
 COPY --from=build /app/api/dist ./api/dist
+COPY --from=build /app/api/sample-photos ./api/sample-photos
 COPY --from=build /app/web/package.json ./web/
 COPY --from=build /app/web/dist ./web/dist
 USER node

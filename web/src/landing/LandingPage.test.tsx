@@ -6,7 +6,10 @@ import { App } from '../App';
 const demo = {
   nextResetAt: new Date(Date.now() + 60_000).toISOString(),
   guestPath: '/t/code',
+  roomPath: '/room/code',
+  roomDigits: '0000',
   bookingPath: '/book/saffron-court',
+  restaurantPath: '/r/saffron-court',
 };
 const cook = { id: '1', name: 'Imran', role: 'KITCHEN', restaurant: null };
 let answers: Record<string, unknown>;
@@ -37,7 +40,7 @@ const press = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 describe('The start page', () => {
   it('carries the chosen dishes from the thali to the paid bill', async () => {
     await open();
-    press('Butter Chicken');
+    press('Palak Paneer');
     press('Gulab Jamun');
     // Butter Naan was already chosen: ₹59 + ₹99, on the ticket and on the bill.
     expect(screen.getAllByText('₹158')).toHaveLength(2);
@@ -65,7 +68,7 @@ describe('The start page', () => {
 
   it('can’t send an empty order', async () => {
     await open();
-    press('Butter Chicken');
+    press('Palak Paneer');
     press('Butter Naan');
     expect(screen.getByRole('button', { name: 'Send to the kitchen' })).toBeDisabled();
   });

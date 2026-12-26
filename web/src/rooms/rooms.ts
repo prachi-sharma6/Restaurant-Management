@@ -1,3 +1,5 @@
+import { formatPrice } from '../menu/menu';
+
 export const AMENITIES = {
   BREAKFAST: 'Breakfast included',
   WIFI: 'Free Wi-Fi',
@@ -23,6 +25,7 @@ export interface FreeRoom {
   beds: string;
   sleeps: number;
   pricePaise: number;
+  weekendPricePaise: number | null;
   totalPaise: number;
   amenities: Amenity[];
   roomsLeft: number;
@@ -50,4 +53,17 @@ export const nightsText = (nights: number) =>
   nights === 1 ? '1 night' : `${nights} nights`;
 export const guestsText = (guests: number) =>
   guests === 1 ? '1 guest' : `${guests} guests`;
+/** The price of each night, or null when nights of this stay cost different amounts. */
+export function samePrice(
+  { pricePaise, weekendPricePaise, totalPaise }: FreeRoom,
+  nights: number,
+) {
+  const prices = [pricePaise, weekendPricePaise];
+  return prices.find((price) => price && price * nights === totalPaise) ?? null;
+}
+export const mixedPrices = (room: Pick<FreeRoom, 'pricePaise' | 'weekendPricePaise'>) =>
+  `${formatPrice(room.pricePaise)} each` +
+  (room.weekendPricePaise
+    ? `, ${formatPrice(room.weekendPricePaise)} on Friday and Saturday`
+    : '');
 export const placeText = ({ name, city }: Place) => (city ? `${name}, ${city}` : name);

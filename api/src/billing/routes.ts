@@ -131,7 +131,7 @@ export function createBillingRoutes(allow: RoleGuard, live: Live) {
       );
       const { name, role } = signedInUser(res);
       const data = restaurantData(res);
-      const tableId = await data.transaction(async (tx) => {
+      const placeId = await data.transaction(async (tx) => {
         await lockBillToChange(tx, id);
         const { waiterDiscountPercent } = await readSettings(tx);
         if (role === 'WAITER' && percent > waiterDiscountPercent) {
@@ -149,9 +149,9 @@ export function createBillingRoutes(allow: RoleGuard, live: Live) {
             discountBy: percent ? name : '',
           },
         });
-        return bill.tableId;
+        return bill.tableId ?? bill.stayId;
       });
-      live.publish(data.restaurantId, { about: 'orders', tableId });
+      live.publish(data.restaurantId, { about: 'orders', placeId });
       res.status(204).end();
     },
   );

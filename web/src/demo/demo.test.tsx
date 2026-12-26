@@ -15,7 +15,10 @@ beforeEach(() => {
         demo: {
           nextResetAt: new Date(Date.now() + 60_000).toISOString(),
           guestPath: '/t/code',
+          roomPath: '/room/code',
+          roomDigits: '0000',
           bookingPath: '/book/saffron-court',
+          restaurantPath: '/r/saffron-court',
         },
       }),
     '/api/workspaces/kitchen': () => Response.json({ orders: [] }),

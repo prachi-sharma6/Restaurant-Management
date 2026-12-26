@@ -8,6 +8,8 @@ import { markAsAccessRule } from '../http/access-rules.js';
 import { HttpError } from '../http/errors.js';
 import { parseBody, parseId, text } from '../http/input.js';
 import type { Live } from '../live/live.js';
+import type { Mailer } from '../email/mailer.js';
+import { addReview, REVIEW_HELP, reviewFields } from '../reviews/reviews.js';
 import {
   addDays,
   canStay,
@@ -34,13 +36,36 @@ const staySchema = z.strictObject({
   guestName: text(80).pipe(z.string().min(1)),
   phone: text(20).pipe(z.string().regex(/^\+?\d(?:[ -]?\d){6,14}$/)),
   totalPaise: z.int().min(0),
+  /** Only used to send the confirmation. It is never saved. */
+  email: z.email().max(254).optional(),
 });
+
+interface Mail {
+  mailer: Mailer;
+  publicUrl: string;
+}
+
+/** How long after leaving a guest can still write a review. */
+const REVIEW_DAYS = 60;
+const reviewSchema = z.strictObject(reviewFields);
+
+const day = new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', dateStyle: 'full' });
 
 const noRoom = () => new HttpError(404, 'NOT_FOUND', 'This room is no longer offered.');
 const noStay = () => new HttpError(404, 'NOT_FOUND', 'This booking doesn’t exist.');
 
+interface Dates {
+  checkIn: Date;
+  checkOut: Date;
+  cancelledAt: Date | null;
+}
+const canReview = ({ checkIn, checkOut, cancelledAt }: Dates) =>
+  !cancelledAt &&
+  checkIn <= toDate(today()) &&
+  checkOut >= toDate(addDays(today(), -REVIEW_DAYS));
+
 /** Finding and booking a room without an account. */
-export function createStayRoutes(db: Database, live: Live) {
+export function createStayRoutes(db: Database, live: Live, { mailer, publicUrl }: Mail) {
   const router = Router();
 
   /** Anyone may book, but only the room in the address, at the place it belongs to. */
@@ -48,10 +73,11 @@ export function createStayRoutes(db: Database, live: Live) {
     const id = parseId(req.params.roomTypeId, noRoom());
     const type = await db.roomType.findUnique({
       where: { id },
-      select: { restaurantId: true },
+      select: { restaurantId: true, restaurant: { select: { name: true } } },
     });
     if (!type) throw noRoom();
     res.locals.restaurantData = forRestaurant(db, type.restaurantId);
+    res.locals.hotelName = type.restaurant.name;
     next();
   });
 
@@ -104,6 +130,7 @@ export function createStayRoutes(db: Database, live: Live) {
       firstDate,
       lastDate: addDays(firstDate, DAYS_AHEAD),
       maxGuests: MAX_GUESTS,
+      sendsEmail: mailer.isOn,
       rooms: await findRooms(db, search),
     });
   });
@@ -116,8 +143,25 @@ export function createStayRoutes(db: Database, live: Live) {
     );
     const id = parseId(req.params.roomTypeId, noRoom());
     const data = restaurantData(res);
-    const { token, isNew } = await bookStay(data, id, wanted);
+    const { email, ...stay } = wanted;
+    const { token, isNew } = await bookStay(data, id, stay);
     if (isNew) live.publish(data.restaurantId, { about: 'stays' });
+    if (isNew && email) {
+      const hotel = String(res.locals.hotelName);
+      mailer.post({
+        to: email,
+        subject: `Your room at ${hotel}`,
+        // Nothing the visitor typed goes in here, so nobody can send their own words.
+        lines: [
+          `Your room at ${hotel} is booked.`,
+          `Check-in: ${day.format(toDate(wanted.checkIn))}`,
+          `Check-out: ${day.format(toDate(wanted.checkOut))}`,
+          `To pay at the hotel: ₹${(wanted.totalPaise / 100).toLocaleString('en-IN')}`,
+          'If you did not book this, you can cancel it with the link below.',
+        ],
+        link: { text: 'See or cancel your booking', url: `${publicUrl}/stay/${token}` },
+      });
+    }
     res.status(isNew ? 201 : 200).json({ token });
   });
 
@@ -133,19 +177,42 @@ export function createStayRoutes(db: Database, live: Live) {
         checkOut: true,
         totalPaise: true,
         cancelledAt: true,
+        orderToken: true,
+        review: { select: { id: true } },
         restaurant: { select: { name: true, slug: true, city: true } },
       },
     });
-    const { restaurant: place, checkIn, checkOut, ...details } = stay;
+    const { restaurant: place, checkIn, checkOut, orderToken, review, ...details } = stay;
+    const now = toDate(today());
+    const isStaying = !stay.cancelledAt && checkIn <= now && checkOut >= now;
     res.json({
       stay: {
         ...details,
         place,
         checkIn: toText(checkIn),
         checkOut: toText(checkOut),
-        canCancel: !stay.cancelledAt && checkIn > toDate(today()),
+        canCancel: !stay.cancelledAt && checkIn > now,
+        /** Opens room service, only while the guest is here. */
+        orderToken: isStaying ? orderToken : null,
+        canReview: !review && canReview(stay),
       },
     });
+  });
+
+  router.post('/booking/:token/review', holder, async (req, res) => {
+    const review = parseBody(reviewSchema, req.body, REVIEW_HELP);
+    const data = restaurantData(res);
+    const id = stayId(res);
+    const stay = await data.stay.findUniqueOrThrow({ where: { id } });
+    if (!canReview(stay)) {
+      throw new HttpError(
+        409,
+        'NOT_STAYED',
+        'You can review your stay from the day you arrive.',
+      );
+    }
+    await addReview(data, { stayId: id }, review);
+    res.status(204).end();
   });
 
   router.post('/booking/:token/cancel', holder, async (_req, res) => {

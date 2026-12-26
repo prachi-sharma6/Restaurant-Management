@@ -30,6 +30,17 @@ export function createTableRoutes(allow: RoleGuard) {
     res.json({ tables: sortTables(tables) });
   });
 
+  /** The secret codes to print, for tables and hotel rooms. */
+  router.get('/codes', admin, async (_req, res) => {
+    const { diningTable, room } = restaurantData(res);
+    const select = { id: true, label: true, qrToken: true };
+    const [tables, rooms] = await Promise.all([
+      diningTable.findMany({ select }),
+      room.findMany({ select }),
+    ]);
+    res.json({ tables: sortTables(tables), rooms: sortTables(rooms) });
+  });
+
   router.post('/', admin, async (req, res) => {
     const table = parseBody(tableSchema, req.body, HELP);
     const { diningTable, restaurantId } = restaurantData(res);

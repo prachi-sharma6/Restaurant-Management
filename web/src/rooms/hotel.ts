@@ -7,6 +7,7 @@ export interface RoomType {
   beds: string;
   sleeps: number;
   pricePaise: number;
+  weekendPricePaise: number | null;
   amenities: Amenity[];
   rooms: { id: string; label: string }[];
 }

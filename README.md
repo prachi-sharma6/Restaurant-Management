@@ -21,6 +21,8 @@ the first visit can take about a minute.
   [How](#ordering) · [Load test](e2e/load-test.ts)
 - **Restaurants can't see each other's data**, even if a new feature forgets to filter.
   [How](#restaurant-data-separation) · [Test](api/src/db/restaurant-data.test.ts)
+- **Paying online can't be faked or doubled:** the payment service is asked, never the browser.
+  [How](#paying-online) · [Test](api/src/payments/online.test.ts)
 - **A whole evening is tested** in separate guest, kitchen, waiter and admin browsers.
   [Test](e2e/evening.spec.ts)
 
@@ -145,7 +147,11 @@ erDiagram
   RESTAURANT ||--o{ DINING_TABLE : has
   CATEGORY ||--o{ MENU_ITEM : groups
   DINING_TABLE ||--o{ BILL : opens
+  ROOM ||--o{ BILL : "opens through a stay"
   BILL ||--|{ ORDER : collects
+  BILL ||--o{ ONLINE_PAYMENT : "is paid by"
+  BILL ||--o| REVIEW : "is rated in"
+  STAY ||--o| REVIEW : "is rated in"
   ORDER ||--|{ ORDER_ITEM : lists
   DINING_TABLE ||--o{ RESERVATION : "is booked by"
   RESERVATION ||--o{ RESERVATION_SLOT : claims
@@ -167,6 +173,8 @@ PostgreSQL enforces the important rules itself, so they hold even if the applica
 - A paid bill must add up: dishes, less the discount, plus CGST, SGST and rounding, is the total. Its
   number is unique in the restaurant's financial year.
 - A room can be booked only once for each night, and a stay is 1 to 30 nights long.
+- A bill belongs to a table or to a hotel stay, never both, and has at most one open payment page.
+- Every review belongs to exactly one bill or stay, and each can be reviewed once.
 - A restaurant that still has data cannot be deleted.
 
 ## Sign-in and roles
@@ -219,6 +227,16 @@ photos.
 - An email can belong to only one account on the whole platform, so adding staff can reveal that an
   email is already in use. Sending invitations by email would avoid this.
 
+## A restaurant's own page
+
+At `/r/saffron-court`, people at home see a restaurant's menu, what guests order most, its rooms and how
+ordering works, and go on to book a table or a room.
+
+- **Only what a restaurant shows the public.** Bookings, orders, staff and table codes are never sent.
+- **Most ordered comes from real sales:** at least 5 sold on paid bills in the last 30 days, and not sold out.
+- **Every dish has a picture.** Until a restaurant uploads a photo, a drawing is chosen from the dish's
+  name, so "Paneer Biryani" shows rice and "Palak Paneer" shows a green curry.
+
 ## Ordering
 
 A guest scans the code on their table, orders without an account and follows the order. The kitchen
@@ -238,7 +256,10 @@ the kitchen.
 - **A table code is the guest's key.** It is random, shows only that table's open bill, limits how
   often a table can order, and can be replaced if someone shares it.
 
-Not included: splitting a bill and online payment. The waiter records how guests paid. Live
+- **Search and help are one tap away.** Guests find a dish by typing a few letters. Call a waiter lights
+  up their table on the waiter's screen, with the minutes they have waited, until a waiter answers.
+
+Not included: splitting a bill. Live
 signals stay inside one API process, so several servers would need PostgreSQL `LISTEN/NOTIFY`.
 
 [The tests](api/src/orders/orders.test.ts) cover a whole evening at one table, simultaneous orders and
@@ -246,9 +267,53 @@ payments, and access by other tables, roles and restaurants.
 
 ### Orders that staff take
 
-Waiters and admins can also take an order at the table. They type a few letters, such as `bc` for Butter
-Chicken, press Enter, and the dish is added. The order goes through the same checks as a guest's and joins
+Waiters and admins can also take an order at the table. They type a few letters, such as `dm` for Dal
+Makhani, press Enter, and the dish is added. The order goes through the same checks as a guest's and joins
 the same bill.
+
+### Room service
+
+Hotel rooms have a code too. Guests scan it, enter the last 4 digits of the phone number they booked with,
+and order to the room. Guests can also open the menu from their booking page.
+
+- **The code on the wall is not enough.** It never says who is staying. After 5 wrong tries the room is
+  locked to that address for 15 minutes.
+- **It works only during the stay**, from the day of arrival to the day of leaving, so the last guest can't
+  order for the next one. Each stay has its own bills.
+
+[The tests](api/src/rooms/room-service.test.ts) include two guests who leave and arrive on the same day.
+
+### The menu assistant
+
+Guests write what they feel like, such as "something spicy under ₹300", and get dishes from the real menu.
+
+- **It can't invent a dish or a price.** Claude only picks numbers from a list. The API turns them into
+  dishes, and prices come from the database.
+- **It works without AI.** With no key, no answer in time or no questions left for the day, the words are
+  matched with the menu instead, and the page says which one answered.
+- **It never promises that food is safe.** Questions about allergies always send the guest to a waiter.
+
+### Paying online
+
+Guests can pay on Razorpay's own page, so card and UPI details never reach this app. Only test keys are
+accepted: no real money can move.
+
+- **The browser is never believed.** After a payment, the API asks Razorpay whether the money arrived. It
+  also looks by itself, in case a guest closes the page.
+- **One bill, one payment page.** Everyone at the table gets the same link, and the database allows only one
+  open at a time. A waiter who takes cash ends the link first, or is told that the guests have just paid.
+- **Ordering more is fine.** If the total grew, the bill stays open and the next link asks only for the rest.
+
+[The tests](api/src/payments/online.test.ts) use a pretend payment service. Not included: refunds, and
+Razorpay's webhooks, which would matter if the server restarts while a guest is paying.
+
+### Reviews
+
+After paying, or during a hotel stay, guests can give 1 to 5 stars and a comment.
+
+- **Only real guests can write one,** once for each bill or stay. There is no account: the order's own secret
+  key proves the visit.
+- **A restaurant can hide rude words but not the stars,** so it can't improve its own average.
 
 ## GST bills and reports
 
@@ -292,7 +357,13 @@ table.
 [The tests](api/src/reservations/reservations.test.ts) let 40 people book the same time at the same
 moment. Exactly four get the restaurant's four tables.
 
-Not included: opening hours per restaurant (all take bookings from 12:00 to 21:00), messages to guests,
+### Booking emails
+
+With a [Brevo](https://www.brevo.com) key, guests can leave an email and get a confirmation with their private
+link. The address is used once and never stored. The email holds nothing the visitor typed, so strangers can't
+use it to send their own words, and a failed email never undoes a booking.
+
+Not included: opening hours per restaurant (all take bookings from 12:00 to 21:00), reminders,
 and checking that a phone number is real. Bookings are limited to 10 an hour from one internet address.
 
 ## Rooms and stays
@@ -305,6 +376,8 @@ can cancel until the day before they arrive. The search is part of the address, 
   PostgreSQL allows each night of a room to be claimed once. A guest can arrive on the day another leaves.
 - **Guests pay what they saw.** The page sends the total it showed, and the API refuses if the price has
   changed. A booked stay keeps its price.
+- **Friday and Saturday nights can cost more.** The total adds up night by night, and the page shows both
+  prices.
 - **Search reads across restaurants, and nothing else public does.** It returns only what a place
   advertises, never a booking or a guest.
 - **Admins see two weeks at a time** for every room, and new bookings appear by themselves. A room that
@@ -313,7 +386,7 @@ can cancel until the day before they arrive. The search is part of the address, 
 [The tests](api/src/rooms/stays.test.ts) let 40 people book the same nights at the same moment. Exactly
 three get the three rooms.
 
-Not included: online payment, prices that change by season, photos of rooms, and messages to guests.
+Not included: paying for the room online, prices that change by season, and photos of rooms.
 
 ## Public demo
 
@@ -323,9 +396,11 @@ With `DEMO_MODE=true`, visitors open any role with one click, and all data is re
   holds any restaurant that isn't a sample one. Never turn it on for a restaurant you use: everything
   except the sample data is deleted.
 - **A reset is all or nothing**, and doesn't end a visit: people stay signed in, and the sample tables
-  keep their QR codes.
+  and rooms keep their QR codes.
 - **Strangers share it**, so photo uploads are off, the demo accounts can't be changed, and every page
   asks visitors not to enter real details.
+- **Real dish photos** can be added as files in [`api/sample-photos`](api/sample-photos/README.md). Dishes
+  without one keep their drawing.
 - **Outside demo mode the one-click sign-in doesn't exist.** The address isn't there at all.
 
 To put it online for free, follow [the deployment guide](docs/deploy.md). It uses
@@ -376,4 +451,5 @@ together, so a hosted server will differ.
 - [x] [Public demo online](https://dineflow-xy7a.onrender.com)
 - [x] Room search, booking and management
 - [x] GST bills, discounts, receipts and sales reports
-- [ ] AI menu assistant
+- [x] Restaurant pages, dish search, most ordered dishes and calling a waiter
+- [x] Room service, AI menu assistant, online payment in test mode, booking emails, reviews and weekend prices

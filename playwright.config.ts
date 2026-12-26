@@ -4,8 +4,10 @@ const port = 4173;
 
 export default defineConfig({
   testDir: './e2e',
-  // The two files use different tables, so they can run at the same time.
+  // The files use different tables, so they can run at the same time.
   workers: 2,
+  // Some tests play a whole visit on four devices, which takes a small computer a while.
+  timeout: 60_000,
   retries: 0,
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',

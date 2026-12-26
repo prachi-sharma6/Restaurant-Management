@@ -22,6 +22,11 @@ function TypeDialog({ type, change, onClose }: TypeDialogProps) {
   const save = (form: FormData) => {
     const pricePaise = textToPaise(String(form.get('price')));
     if (!pricePaise) throw new Error('Enter a price for one night, such as 3200.');
+    const weekend = String(form.get('weekendPrice')).trim();
+    const weekendPricePaise = weekend ? textToPaise(weekend) : null;
+    if (weekend && !weekendPricePaise) {
+      throw new Error('Enter a weekend price, such as 3800, or leave it empty.');
+    }
     const json = {
       name: form.get('name'),
       description: form.get('description'),
@@ -29,6 +34,7 @@ function TypeDialog({ type, change, onClose }: TypeDialogProps) {
       sleeps: Number(form.get('sleeps')),
       amenities: form.getAll('amenities'),
       pricePaise,
+      weekendPricePaise,
     };
     return change(() =>
       type
@@ -84,6 +90,18 @@ function TypeDialog({ type, change, onClose }: TypeDialogProps) {
             inputMode="decimal"
             autoComplete="off"
             defaultValue={type && priceToText(type.pricePaise)}
+            className={inputStyle}
+          />
+        </label>
+        <label className="block font-semibold">
+          Friday and Saturday (optional)
+          <input
+            name="weekendPrice"
+            inputMode="decimal"
+            autoComplete="off"
+            defaultValue={
+              type?.weekendPricePaise ? priceToText(type.weekendPricePaise) : ''
+            }
             className={inputStyle}
           />
         </label>
@@ -177,6 +195,11 @@ function TypeCard({ type, change, onEdit, onAddRoom }: TypeCardProps) {
           <p className="text-lg text-muted">
             {formatPrice(type.pricePaise)} a night, up to {guestsText(type.sleeps)}
           </p>
+          {type.weekendPricePaise && (
+            <p className="text-lg text-muted">
+              {formatPrice(type.weekendPricePaise)} on Friday and Saturday
+            </p>
+          )}
         </div>
         <button
           type="button"

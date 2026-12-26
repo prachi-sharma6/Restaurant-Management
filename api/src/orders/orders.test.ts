@@ -375,6 +375,65 @@ describe('Who sees and changes orders', () => {
   });
 });
 
+describe('Calling a waiter', () => {
+  const answer = (client: Client, id: string) =>
+    client('post', `/waiter/tables/${id}/answer`);
+
+  it('shows on the waiter’s page until someone answers', async () => {
+    expect((await guest('get', '')).body.calledAt).toBeNull();
+    expect((await guest('post', '/call')).status).toBe(204);
+    const { id, calledAt } = await tableT1();
+    expect(Date.now() - Date.parse(calledAt)).toBeLessThan(10_000);
+
+    // Calling again must not hide how long the guests have waited.
+    expect((await guest('post', '/call')).status).toBe(204);
+    expect((await tableT1()).calledAt).toBe(calledAt);
+    expect((await guest('get', '')).body.calledAt).toBe(calledAt);
+    expect(await db.diningTable.count({ where: { calledAt: { not: null } } })).toBe(1);
+
+    expect((await answer(waiter, id)).status).toBe(204);
+    expect((await tableT1()).calledAt).toBeNull();
+    expect((await guest('get', '')).body.calledAt).toBeNull();
+  });
+
+  it('can only be answered by a waiter of the same restaurant', async () => {
+    await guest('post', '/call');
+    const { id } = await tableT1();
+    expect((await answer(await staff('WAITER', 'coastal-leaf'), id)).status).toBe(404);
+    expect((await answer(kitchen, id)).status).toBe(403);
+    expect((await answer(clientFor(app, '/api'), id)).status).toBe(401);
+    expect((await tableT1()).calledAt).not.toBeNull();
+  });
+
+  it('is limited, so nobody can keep ringing', async () => {
+    for (let call = 0; call < 10; call++) await guest('post', '/call');
+    expect((await guest('post', '/call')).status).toBe(429);
+    expect((await (await guestAt('T2'))('post', '/call')).status).toBe(204);
+  });
+});
+
+describe('Popular dishes', () => {
+  it('are the ones guests paid for most, at this restaurant only', async () => {
+    const [first, second, third] = dishes;
+    const order = orderOf([
+      [first!, 5],
+      [second!, 9],
+      [third!, 4],
+    ]);
+    await serve(await place(guest, order));
+    expect((await guest('get', '')).body.popular).toEqual([]);
+
+    const { bill } = await tableT1();
+    expect((await pay(bill.id, bill.totalPaise)).status).toBe(204);
+    expect((await guest('get', '')).body.popular).toEqual([second!.id, first!.id]);
+    const other = await guestAt('T1', 'coastal-leaf');
+    expect((await other('get', '')).body.popular).toEqual([]);
+
+    await db.menuItem.update({ where: { id: second!.id }, data: { isAvailable: false } });
+    expect((await guest('get', '')).body.popular).toEqual([first!.id]);
+  });
+});
+
 describe('Live pages', () => {
   /** Opens a live connection and counts the signals that arrive. */
   const listen = async (port: number, path: string, cookie = '') => {

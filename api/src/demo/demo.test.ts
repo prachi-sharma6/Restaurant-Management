@@ -45,6 +45,10 @@ const contents = async () => ({
     orderBy: { roomLabel: 'asc' },
     select: { roomLabel: true, guestName: true, checkIn: true, checkOut: true },
   }),
+  rooms: await db.room.findMany({
+    orderBy: { qrToken: 'asc' },
+    select: { label: true, qrToken: true },
+  }),
   nights: await db.stayNight.count(),
 });
 /** What visitors ordered. The sample sales of past days are paid. */
@@ -119,10 +123,15 @@ describe('One-click sign-in', () => {
   });
 
   it('tells visitors where to order and when the data is reset', async () => {
+    await resetDemoData(db);
     const { demo } = (await visitor('get', '/demo')).body;
     expect(
       (await visitor('get', demo.guestPath.replace('/t/', '/guest/'))).body.table,
     ).toBe('T1');
+    const entered = await visitor('post', `${demo.roomPath}/enter`).send({
+      digits: demo.roomDigits,
+    });
+    expect(entered.status).toBe(200);
     expect(Date.parse(demo.nextResetAt)).toBeGreaterThan(Date.now());
     const time = (iso: string) => nextResetAt(Date.parse(iso)).toISOString();
     expect(time('2027-01-01T10:20:00Z')).toBe('2027-01-01T11:00:00.000Z');
@@ -251,7 +260,7 @@ describe('Resetting', () => {
     await db.category.deleteMany();
     await db.diningTable.deleteMany();
     await resetDemoData(db);
-    expect(await db.menuItem.count()).toBe(17);
+    expect(await db.menuItem.count()).toBe(68);
     expect(await db.diningTable.count()).toBe(7);
   });
 
@@ -272,7 +281,7 @@ describe('Resetting', () => {
     // Either side may have to give way, but nothing may be left half done.
     if (reset.status === 'rejected') await resetDemoData(db);
     expect(orders).toHaveLength(8);
-    expect(await db.menuItem.count()).toBe(17);
+    expect(await db.menuItem.count()).toBe(68);
     expect((await orderAt('T1')).status).toBe(201);
     const items = await db.orderItem.count({
       where: { order: { bill: { closedAt: null } } },

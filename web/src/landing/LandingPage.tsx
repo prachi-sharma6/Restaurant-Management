@@ -54,7 +54,7 @@ export function LandingPage() {
   const { user } = useAuth();
   const demo = useDemo();
   const navigate = useNavigate();
-  const [chosen, setChosen] = useState(['Butter Chicken', 'Butter Naan']);
+  const [chosen, setChosen] = useState(['Palak Paneer', 'Butter Naan']);
   const [stage, setStage] = useState<Stage>('CHOOSING');
   const thali = useRef<HTMLElement>(null);
   const kitchen = useRef<HTMLHeadingElement>(null);
@@ -115,12 +115,20 @@ export function LandingPage() {
               and the bill. Choose your dishes and follow your own ticket.
             </p>
             {demo && (
-              <a
-                href="#try-demo"
-                className="mt-4 inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4 hover:decoration-4"
-              >
-                Or go straight to the live demo
-              </a>
+              <p className="mt-4 flex flex-wrap gap-x-7">
+                {[
+                  [demo.restaurantPath, 'Visit the restaurant as a customer'],
+                  ['#try-demo', 'Go to the live demo'],
+                ].map(([href, text]) => (
+                  <a
+                    key={href}
+                    href={href}
+                    className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4 hover:decoration-4"
+                  >
+                    {text}
+                  </a>
+                ))}
+              </p>
             )}
           </div>
 

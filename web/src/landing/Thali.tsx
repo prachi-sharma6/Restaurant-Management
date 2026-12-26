@@ -1,12 +1,12 @@
 import { DISHES } from './dishes';
 
-/** A steel plate on a banana leaf. Every dish is a button. */
+/** A steel plate on a banana leaf. Every dish is a button, unless nobody listens. */
 export function Thali({
-  chosen,
+  chosen = [],
   onToggle,
 }: {
-  chosen: string[];
-  onToggle: (dish: string) => void;
+  chosen?: string[];
+  onToggle?: (dish: string) => void;
 }) {
   return (
     <div className="relative mx-auto aspect-square w-full max-w-[40rem]">
@@ -84,6 +84,19 @@ export function Thali({
 
       {DISHES.map(({ name, x, y, picture }) => {
         const isChosen = chosen.includes(name);
+        if (!onToggle) {
+          return (
+            <svg
+              key={name}
+              viewBox="0 0 100 100"
+              aria-hidden="true"
+              style={{ left: `${x}%`, top: `${y}%` }}
+              className="absolute w-[29%] -translate-x-1/2 -translate-y-1/2 overflow-visible"
+            >
+              {picture}
+            </svg>
+          );
+        }
         return (
           <button
             key={name}

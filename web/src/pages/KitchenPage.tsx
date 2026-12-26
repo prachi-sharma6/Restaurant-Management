@@ -5,7 +5,7 @@ import { useNow } from '../lib/useNow';
 import { minutesSince, type Order } from '../orders/orders';
 import { useAction } from '../orders/useAction';
 
-type KitchenOrder = Order & { table: string };
+type KitchenOrder = Order & { table: string; isRoom: boolean };
 
 const COLUMNS = [
   { status: 'NEW', title: 'New', next: 'PREPARING', action: 'Start cooking' },
@@ -43,7 +43,7 @@ function Ticket({ order, column, now, change }: TicketProps) {
   return (
     <li>
       <article
-        aria-label={`Table ${order.table}, order ${order.number}`}
+        aria-label={`${order.isRoom ? '' : 'Table '}${order.table}, order ${order.number}`}
         className="rounded-t-lg bg-surface p-5 text-ink"
       >
         <div className="flex items-start justify-between gap-3">

@@ -2,9 +2,21 @@ import { Router } from 'express';
 import { restaurantData, type RoleGuard } from '../auth/guards.js';
 import { billAmounts } from '../billing/amounts.js';
 import { readSettings } from '../billing/settings.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { paidOnline } from '../payments/online.js';
 import { billSubtotal, orderDetails } from '../orders/orders.js';
 import { DAY_MS, startOfDayInIndia } from '../reservations/times.js';
 import { sortTables } from '../tables/sort.js';
+
+type OpenBill = Prisma.BillGetPayload<{
+  select: {
+    id: true;
+    discountPercent: true;
+    discountReason: true;
+    onlinePayments: { select: { status: true; amountPaise: true } };
+    orders: { select: typeof orderDetails };
+  };
+}>;
 
 /**
  * What restaurant staff see first after signing in. These routes are not given the database,
@@ -41,20 +53,48 @@ export function createRestaurantRoutes(allow: RoleGuard) {
     const endOfDay = new Date(startOfDayInIndia().getTime() + DAY_MS);
     const data = restaurantData(res);
     const settings = await readSettings(data);
+    const bills = {
+      where: { closedAt: null },
+      select: {
+        id: true,
+        discountPercent: true,
+        discountReason: true,
+        onlinePayments: { select: { status: true, amountPaise: true } },
+        orders: { orderBy: { number: 'asc' }, select: orderDetails },
+      },
+    } satisfies Prisma.Stay$billsArgs;
+    const withAmounts = (bill?: OpenBill) => {
+      if (!bill) return null;
+      const { onlinePayments, ...rest } = bill;
+      return {
+        ...rest,
+        paidOnlinePaise: paidOnline(onlinePayments),
+        ...billAmounts(
+          billSubtotal(bill.orders),
+          bill.discountPercent,
+          settings.gstPercent,
+        ),
+      };
+    };
+    // Rooms appear only while a guest there needs something.
+    const stays = await data.stay.findMany({
+      where: {
+        OR: [{ bills: { some: { closedAt: null } } }, { calledAt: { not: null } }],
+      },
+      select: { id: true, roomLabel: true, guestName: true, calledAt: true, bills },
+    });
+    const rooms = stays.map(({ roomLabel, bills: [bill], ...stay }) => ({
+      ...stay,
+      label: `Room ${roomLabel}`,
+      bill: withAmounts(bill),
+    }));
     const tables = await data.diningTable.findMany({
       select: {
         id: true,
         label: true,
         seats: true,
-        bills: {
-          where: { closedAt: null },
-          select: {
-            id: true,
-            discountPercent: true,
-            discountReason: true,
-            orders: { orderBy: { number: 'asc' }, select: orderDetails },
-          },
-        },
+        calledAt: true,
+        bills,
         reservations: {
           where: {
             cancelledAt: null,
@@ -70,17 +110,9 @@ export function createRestaurantRoutes(allow: RoleGuard) {
       discountLimit: settings.waiterDiscountPercent,
       tables: sortTables(tables).map(({ bills: [bill], ...table }) => ({
         ...table,
-        bill: bill
-          ? {
-              ...bill,
-              ...billAmounts(
-                billSubtotal(bill.orders),
-                bill.discountPercent,
-                settings.gstPercent,
-              ),
-            }
-          : null,
+        bill: withAmounts(bill),
       })),
+      rooms: sortTables(rooms),
     });
   });
 
@@ -88,10 +120,14 @@ export function createRestaurantRoutes(allow: RoleGuard) {
     const orders = await restaurantData(res).order.findMany({
       where: { status: { in: ['NEW', 'PREPARING', 'READY'] } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      select: { ...orderDetails, bill: { select: { tableLabel: true } } },
+      select: { ...orderDetails, bill: { select: { tableLabel: true, stayId: true } } },
     });
     res.json({
-      orders: orders.map(({ bill, ...order }) => ({ ...order, table: bill.tableLabel })),
+      orders: orders.map(({ bill, ...order }) => ({
+        ...order,
+        table: bill.tableLabel,
+        isRoom: bill.stayId !== null,
+      })),
     });
   });
 

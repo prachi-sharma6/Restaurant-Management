@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
-import { guestAddress, openAs, phone, problems } from './helpers.js';
+import { expect } from '@playwright/test';
+import { guestAddress, openAs, phone, problems, test } from './helpers.js';
 
 test('a bill gets GST and a discount, and ends up in the reports', async ({
   browser,

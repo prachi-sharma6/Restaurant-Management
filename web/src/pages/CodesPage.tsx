@@ -6,36 +6,47 @@ import { api } from '../lib/api';
 import type { Change } from '../lib/useLoaded';
 import { useAction } from '../orders/useAction';
 
-interface Table {
+interface Place {
   id: string;
   label: string;
   qrToken: string;
 }
 
-function Code({ table, change }: { table: Table; change: Change }) {
+interface CodeProps {
+  place: Place;
+  isRoom?: boolean;
+  change: Change;
+}
+
+function Code({ place, isRoom = false, change }: CodeProps) {
   const { busy, error, run } = useAction();
   const [confirming, setConfirming] = useState(false);
-  const address = `${window.location.origin}/t/${table.qrToken}`;
+  const address = `${window.location.origin}/${isRoom ? 'room' : 't'}/${place.qrToken}`;
+  const name = isRoom ? `Room ${place.label}` : place.label;
 
   const replace = () =>
     run(async () => {
-      await change(() => api(`/tables/${table.id}/new-code`, { method: 'POST' }));
+      await change(() =>
+        api(`${isRoom ? '/hotel/rooms' : '/tables'}/${place.id}/new-code`, {
+          method: 'POST',
+        }),
+      );
       setConfirming(false);
     });
 
   return (
     <li className="break-inside-avoid rounded-xl border border-line bg-surface p-6 text-center">
-      <h2 className="font-display text-3xl font-bold break-words text-leaf">
-        {table.label}
-      </h2>
+      <h2 className="font-display text-3xl font-bold break-words text-leaf">{name}</h2>
       <QRCodeSVG
         value={address}
-        title={`QR code for ${table.label}`}
+        title={`QR code for ${name}`}
         size={200}
         marginSize={4}
         className="mx-auto my-3 h-auto w-full max-w-52"
       />
-      <p className="text-lg font-semibold">Scan to see the menu and order</p>
+      <p className="text-lg font-semibold">
+        {isRoom ? 'Scan to order to your room' : 'Scan to see the menu and order'}
+      </p>
       <div className="mt-3 print:hidden">
         <a
           href={address}
@@ -49,7 +60,7 @@ function Code({ table, change }: { table: Table; change: Change }) {
           type="button"
           disabled={busy}
           onClick={() => (confirming ? replace() : setConfirming(true))}
-          aria-label={confirming ? undefined : `Replace code for ${table.label}`}
+          aria-label={confirming ? undefined : `Replace code for ${name}`}
           className={dangerButton}
         >
           {confirming ? 'Yes, end the old code' : 'Replace code'}
@@ -66,13 +77,13 @@ function Code({ table, change }: { table: Table; change: Change }) {
 
 export function CodesPage() {
   return (
-    <Workspace<{ tables: Table[] }> path="/tables" title="QR codes">
-      {({ tables }, change) => (
+    <Workspace<{ tables: Place[]; rooms: Place[] }> path="/tables/codes" title="QR codes">
+      {({ tables, rooms }, change) => (
         <>
           <div className="mb-8 print:hidden">
             <p className="max-w-2xl text-lg">
-              Print these and put one on each table. Replace a code if someone shares a
-              photo of it. The old one stops working immediately.
+              Print these and put one on each table and in each hotel room. Replace a code
+              if someone shares a photo of it. The old one stops working immediately.
             </p>
             <button
               type="button"
@@ -84,7 +95,10 @@ export function CodesPage() {
           </div>
           <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-2">
             {tables.map((table) => (
-              <Code key={table.id} table={table} change={change} />
+              <Code key={table.id} place={table} change={change} />
+            ))}
+            {rooms.map((room) => (
+              <Code key={room.id} place={room} isRoom change={change} />
             ))}
           </ul>
         </>

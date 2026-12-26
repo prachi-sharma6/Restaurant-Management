@@ -7,8 +7,8 @@ const MAX_STREAMS_PER_RESTAURANT = 500;
 
 export interface Change {
   about: 'menu' | 'orders' | 'reservations' | 'stays';
-  /** The table whose orders changed. */
-  tableId?: string | null;
+  /** The table or stay whose orders changed. */
+  placeId?: string | null;
 }
 
 /**

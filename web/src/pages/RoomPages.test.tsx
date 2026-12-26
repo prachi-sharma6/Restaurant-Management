@@ -13,6 +13,7 @@ const room = (more: Partial<FreeRoom>): FreeRoom => ({
   beds: '1 queen bed',
   sleeps: 2,
   pricePaise: 320000,
+  weekendPricePaise: null,
   totalPaise: 640000,
   amenities: ['WIFI'],
   roomsLeft: 3,
@@ -148,15 +149,15 @@ describe('Finding a room', () => {
 });
 
 describe('Searching dishes', () => {
-  const menu = ['Butter Chicken', 'Butter Naan', 'Chicken Tikka', 'Dal Makhani'].map(
+  const menu = ['Paneer Butter Masala', 'Butter Naan', 'Masala Dosa', 'Dal Makhani'].map(
     (name) => ({ name }),
   );
   const find = (typed: string) => searchByName(typed, menu).map(({ name }) => name);
 
   it('needs only a few letters', () => {
-    expect(find('but')).toEqual(['Butter Chicken', 'Butter Naan']);
-    expect(find('chi')).toEqual(['Chicken Tikka', 'Butter Chicken']);
-    expect(find('but ch')).toEqual(['Butter Chicken']);
+    expect(find('but')).toEqual(['Butter Naan', 'Paneer Butter Masala']);
+    expect(find('mas')).toEqual(['Masala Dosa', 'Paneer Butter Masala']);
+    expect(find('but ma')).toEqual(['Paneer Butter Masala']);
     expect(find('bn')).toEqual(['Butter Naan']);
     expect(find('khan')).toEqual(['Dal Makhani']);
     expect(find('pizza')).toEqual([]);
@@ -164,10 +165,13 @@ describe('Searching dishes', () => {
   });
 
   it('suggests known dishes that are not on the menu yet', () => {
-    const suggested = suggestDishes('paneer', ['paneer tikka']).map(({ name }) => name);
+    const suggested = suggestDishes('paneer', ['paneer biryani', 'paneer tikka']).map(
+      ({ name }) => name,
+    );
     expect(suggested[0]).toBe('Paneer Butter Masala');
     expect(suggested).not.toContain('Paneer Tikka');
     expect(suggestDishes('Samosa', [])).toEqual([]);
+    expect(suggestDishes('chicken', [])).toEqual([]);
   });
 });
 
@@ -196,6 +200,7 @@ describe('Taking an order at the table', () => {
     answers['GET /workspaces/waiter'] = () =>
       Response.json({
         tables: [{ id: 't1', label: 'T1', seats: 2, bill: null, reservations: [] }],
+        rooms: [],
       });
     answers['GET /order-menu'] = () =>
       Response.json({

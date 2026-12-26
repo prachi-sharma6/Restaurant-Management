@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { restaurantData, type RoleGuard } from '../auth/guards.js';
@@ -16,6 +17,7 @@ const typeSchema = z.strictObject({
   beds: text(60).min(1),
   sleeps: z.int().min(1).max(MAX_GUESTS),
   pricePaise: z.int().min(100).max(1_000_000_00),
+  weekendPricePaise: z.int().min(100).max(1_000_000_00).nullable().default(null),
   amenities: z
     .array(z.enum(Amenity))
     .transform((all) => [...new Set(all)])
@@ -25,6 +27,7 @@ const typeChangesSchema = z
   .strictObject({
     ...typeSchema.shape,
     description: text(300),
+    weekendPricePaise: typeSchema.shape.weekendPricePaise.unwrap(),
     amenities: typeSchema.shape.amenities.unwrap(),
   })
   .partial();
@@ -59,6 +62,7 @@ export function createHotelRoutes(allow: RoleGuard, live: Live) {
           beds: true,
           sleeps: true,
           pricePaise: true,
+          weekendPricePaise: true,
           amenities: true,
           rooms: { select: { id: true, label: true } },
         },
@@ -156,6 +160,18 @@ export function createHotelRoutes(allow: RoleGuard, live: Live) {
         new HttpError(409, 'ROOM_IN_USE', 'This room is booked. Cancel its stays first.'),
       P2025: noRoom,
     });
+    res.status(204).end();
+  });
+
+  router.post('/rooms/:id/new-code', admin, async (req, res) => {
+    const id = parseId(req.params.id, noRoom());
+    await explain(
+      restaurantData(res).room.update({
+        where: { id },
+        data: { qrToken: randomUUID() },
+      }),
+      { P2025: noRoom },
+    );
     res.status(204).end();
   });
 

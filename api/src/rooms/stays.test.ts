@@ -6,7 +6,7 @@ import { clearDatabase, createTestDatabase } from '../db/test-database.js';
 import { type Attempt, type Client, clientFor, sessionCookie } from '../db/test-staff.js';
 import type { Role, RoomType } from '../generated/prisma/client.js';
 import { addDays, canStay, nightsOf, toDate, today } from './dates.js';
-import { bookStay } from './stays.js';
+import { bookStay, priceOf } from './stays.js';
 
 const db = createTestDatabase();
 let app: ReturnType<typeof createApp>;
@@ -386,5 +386,30 @@ describe('Attacks on rooms', () => {
     // The id of a stay is not the secret that opens it.
     expect((await visitor('get', `/stays/booking/${stay.id}`)).status).toBe(404);
     expect(await everything()).toEqual(before);
+  });
+});
+
+describe('Weekend prices', () => {
+  const type = { pricePaise: 5000, weekendPricePaise: 7000 };
+  const nights = (from: string, to: string) => nightsOf(toDate(from), toDate(to));
+
+  it('count for the nights that start on Friday and Saturday', () => {
+    // 1 January 2027 is a Friday.
+    expect(priceOf(type, nights('2027-01-01', '2027-01-03'))).toBe(14_000);
+    expect(priceOf(type, nights('2026-12-31', '2027-01-04'))).toBe(24_000);
+    expect(priceOf(type, nights('2027-01-03', '2027-01-08'))).toBe(25_000);
+    const plain = { ...type, weekendPricePaise: null };
+    expect(priceOf(plain, nights('2027-01-01', '2027-01-03'))).toBe(10_000);
+  });
+
+  it('are shown in the search and asked for when booking', async () => {
+    const family = await typeNamed('Family Room');
+    // Seven nights always hold one Friday and one Saturday.
+    const totalPaise = family.pricePaise * 5 + family.weekendPricePaise! * 2;
+    const found = (await search(10, 7)).find(({ id }) => id === family.id);
+    expect(found).toMatchObject({ totalPaise });
+    const plain = { nights: 7, totalPaise: family.pricePaise * 7 };
+    expect((await send(plain, family.id)).status).toBe(409);
+    expect((await send({ nights: 7, totalPaise }, family.id)).status).toBe(201);
   });
 });

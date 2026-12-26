@@ -1,6 +1,17 @@
 import AxeBuilder from '@axe-core/playwright';
-import type { Browser, Page } from '@playwright/test';
+import { type Browser, type Page, test as base } from '@playwright/test';
 import { DEMO_PASSWORD } from '../api/src/db/sample-data.js';
+
+/** Closes every device after its test. Left open, they fill the memory and slow later tests. */
+export const test = base.extend<{ closeDevices: void }>({
+  closeDevices: [
+    async ({ browser }, use) => {
+      await use();
+      await Promise.all(browser.contexts().map((context) => context.close()));
+    },
+    { auto: true },
+  ],
+});
 
 export const phone = { viewport: { width: 375, height: 812 }, hasTouch: true };
 

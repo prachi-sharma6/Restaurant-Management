@@ -7,6 +7,8 @@ interface Cart {
   note: string;
   /** The last order that was sent. The same order keeps its key, so a retry is saved once. */
   sent?: { order: string; key: string };
+  /** The key of an order the kitchen has. It proves the visit when writing a review. */
+  placedKey?: string;
 }
 
 const EMPTY: Cart = { quantities: {}, note: '' };
@@ -54,7 +56,9 @@ export function useCart(token: string) {
     return key;
   };
 
-  const clear = () => update({ quantities: {}, note: '', sent: undefined });
+  const clear = (placedKey: string) =>
+    update({ quantities: {}, note: '', sent: undefined, placedKey });
+  const forgetVisit = () => update({ placedKey: undefined });
 
   return {
     quantities: cart.quantities,
@@ -63,5 +67,7 @@ export function useCart(token: string) {
     setQuantity,
     keyFor,
     clear,
+    placedKey: cart.placedKey,
+    forgetVisit,
   };
 }

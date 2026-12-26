@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { type BillAmounts, PAYMENTS } from '../billing/billing';
+import { type BillAmounts, PAYMENTS_BY_HAND } from '../billing/billing';
 import { BillLines } from '../billing/BillLines';
 import { DiscountForm } from '../billing/DiscountForm';
 import { Dialog } from '../components/Dialog';
@@ -19,14 +19,24 @@ interface Bill extends BillAmounts {
   id: string;
   orders: Order[];
   discountReason: string;
+  /** Already paid by the guests, but not enough to close the bill. */
+  paidOnlinePaise: number;
 }
-interface Table {
+interface Place {
   id: string;
   label: string;
-  seats: number;
+  /** When the guests asked for a waiter, until someone answers. */
+  calledAt: string | null;
   bill: Bill | null;
+}
+interface Table extends Place {
+  seats: number;
   /** Guests who are expected today, or sitting here now. */
   reservations: { id: string; guestName: string; people: number; startsAt: string }[];
+}
+/** A hotel guest who has ordered to the room or is calling. */
+interface Room extends Place {
+  guestName: string;
 }
 
 const STATUS: Record<OrderStatus, string> = {
@@ -100,8 +110,82 @@ function OrderRow({ order, now, change }: { order: Order; now: number; change: C
   );
 }
 
+interface CallRowProps {
+  place: Place;
+  /** Where the API keeps calls from this kind of place. */
+  kind: 'tables' | 'stays';
+  now: number;
+  change: Change;
+}
+
+function CallRow({ place, kind, now, change }: CallRowProps) {
+  const { busy, error, run } = useAction();
+  const waited = minutesSince(place.calledAt!, now);
+  return (
+    <div className="border-t border-line bg-chili px-5 py-4 text-white [&_:focus-visible]:outline-white">
+      <p className="flex justify-between gap-4 text-lg font-bold">
+        <span>Guests are calling</span>
+        <span className="tabular-nums">{waited} min</span>
+      </p>
+      <button
+        type="button"
+        disabled={busy}
+        aria-label={`I’m on my way to ${place.label}`}
+        onClick={() =>
+          run(() =>
+            change(() => api(`/waiter/${kind}/${place.id}/answer`, { method: 'POST' })),
+          )
+        }
+        className="mt-3 min-h-12 rounded-lg bg-white px-5 text-lg font-bold text-chili hover:bg-chili-soft disabled:opacity-60"
+      >
+        I’m on my way
+      </button>
+      {error && (
+        <p role="alert" className="mt-2">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface OpenOrdersProps {
+  place: Place;
+  now: number;
+  change: Change;
+  onPay: () => void;
+}
+
+function OpenOrders({ place, now, change, onPay }: OpenOrdersProps) {
+  if (!place.bill) return null;
+  const { orders } = place.bill;
+  return (
+    <>
+      <ul className="divide-y divide-line border-y border-line">
+        {orders.map((order) => (
+          <OrderRow key={order.id} order={order} now={now} change={change} />
+        ))}
+      </ul>
+      <div className="p-5">
+        {orders.every(isFinished) ? (
+          <button
+            type="button"
+            onClick={onPay}
+            aria-label={`Bill and payment for ${place.label}`}
+            className={quietButton}
+          >
+            Bill and payment
+          </button>
+        ) : (
+          <p className="text-muted">The bill opens when everything is served.</p>
+        )}
+      </div>
+    </>
+  );
+}
+
 interface PaymentDialogProps {
-  table: Table;
+  place: Place;
   bill: Bill;
   discountLimit: number;
   change: Change;
@@ -110,7 +194,7 @@ interface PaymentDialogProps {
 }
 
 function PaymentDialog({
-  table,
+  place,
   bill,
   discountLimit,
   change,
@@ -121,6 +205,7 @@ function PaymentDialog({
   const [method, setMethod] = useState('');
   const [discounting, setDiscounting] = useState(false);
   const isFree = bill.totalPaise === 0;
+  const leftPaise = bill.totalPaise - bill.paidOnlinePaise;
   const items = bill.orders
     .filter(({ status }) => status === 'SERVED')
     .flatMap((order) => order.items);
@@ -137,7 +222,7 @@ function PaymentDialog({
     });
 
   return (
-    <Dialog title={`Bill for ${table.label}`} busy={busy} onClose={onClose}>
+    <Dialog title={`Bill for ${place.label}`} busy={busy} onClose={onClose}>
       <ul className="mt-5 text-lg">
         {items.map((item) => (
           <li key={item.id} className="flex justify-between gap-4 py-1">
@@ -172,11 +257,19 @@ function PaymentDialog({
             {bill.discountPercent > 0 ? 'Change the discount' : 'Give a discount'}
           </button>
         ))}
+      {bill.paidOnlinePaise > 0 && (
+        <p className="mt-5 rounded-lg bg-saffron-soft p-4 text-lg font-semibold">
+          {formatPrice(bill.paidOnlinePaise)} is already paid online.{' '}
+          {leftPaise > 0
+            ? `Take only ${formatPrice(leftPaise)}.`
+            : 'Take nothing more, and choose any way below.'}
+        </p>
+      )}
       {!isFree && (
         <fieldset className="mt-5">
           <legend className="font-semibold">Paid by</legend>
           <div className="mt-1.5 flex flex-wrap gap-x-6">
-            {Object.entries(PAYMENTS).map(([value, label]) => (
+            {Object.entries(PAYMENTS_BY_HAND).map(([value, label]) => (
               <label key={value} className="flex min-h-11 items-center gap-2.5 text-lg">
                 <input
                   type="radio"
@@ -215,19 +308,24 @@ function PaymentDialog({
 
 interface FloorData {
   tables: Table[];
+  rooms: Room[];
   /** The most a waiter may take off a bill, in percent. */
   discountLimit: number;
 }
 
-function Floor({ tables, discountLimit, change }: FloorData & { change: Change }) {
+function Floor({ tables, rooms, discountLimit, change }: FloorData & { change: Change }) {
   const now = useNow();
   const [payingId, setPayingId] = useState('');
   const [orderingId, setOrderingId] = useState('');
-  const [paid, setPaid] = useState<{ billId: string; label: string } | null>(null);
+  const [paid, setPaid] = useState<{
+    billId: string;
+    label: string;
+    isRoom: boolean;
+  } | null>(null);
   const ordering = tables.find(({ id }) => id === orderingId);
-  const paying = tables.find(({ id }) => id === payingId);
+  const paying = [...tables, ...rooms].find(({ id }) => id === payingId);
 
-  if (tables.length === 0) {
+  if (tables.length === 0 && rooms.length === 0) {
     return <p className="text-lg text-muted">Your restaurant has no tables yet.</p>;
   }
   return (
@@ -248,6 +346,9 @@ function Floor({ tables, discountLimit, change }: FloorData & { change: Change }
                   : `Free, ${table.seats} ${table.seats === 1 ? 'seat' : 'seats'}`}
               </p>
             </div>
+            {table.calledAt && (
+              <CallRow place={table} kind="tables" now={now} change={change} />
+            )}
             {table.reservations.length > 0 && (
               <ul className="border-t border-line px-5 py-3">
                 {table.reservations.map((reservation) => (
@@ -260,31 +361,12 @@ function Floor({ tables, discountLimit, change }: FloorData & { change: Change }
                 ))}
               </ul>
             )}
-            {table.bill && (
-              <>
-                <ul className="divide-y divide-line border-y border-line">
-                  {table.bill.orders.map((order) => (
-                    <OrderRow key={order.id} order={order} now={now} change={change} />
-                  ))}
-                </ul>
-                <div className="p-5">
-                  {table.bill.orders.every(isFinished) ? (
-                    <button
-                      type="button"
-                      onClick={() => setPayingId(table.id)}
-                      aria-label={`Bill and payment for ${table.label}`}
-                      className={quietButton}
-                    >
-                      Bill and payment
-                    </button>
-                  ) : (
-                    <p className="text-muted">
-                      The bill opens when everything is served.
-                    </p>
-                  )}
-                </div>
-              </>
-            )}
+            <OpenOrders
+              place={table}
+              now={now}
+              change={change}
+              onPay={() => setPayingId(table.id)}
+            />
             <div className="border-t border-line p-5">
               <button
                 type="button"
@@ -298,6 +380,47 @@ function Floor({ tables, discountLimit, change }: FloorData & { change: Change }
           </li>
         ))}
       </ul>
+      {rooms.length > 0 && (
+        <section aria-labelledby="room-service" className="mt-10">
+          <h2
+            id="room-service"
+            className="font-display text-3xl font-bold tracking-tight"
+          >
+            Room service
+          </h2>
+          <ul className="mt-5 grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {rooms.map((room) => (
+              <li
+                key={room.id}
+                className="overflow-hidden rounded-xl border border-line bg-surface"
+              >
+                <div className="px-5 py-4">
+                  <div className="flex items-baseline justify-between gap-4">
+                    <h3 className="min-w-0 font-display text-3xl font-bold break-words text-leaf">
+                      {room.label}
+                    </h3>
+                    {room.bill && (
+                      <p className="shrink-0 text-muted">
+                        {formatPrice(room.bill.totalPaise)}
+                      </p>
+                    )}
+                  </div>
+                  <p className="break-words">{room.guestName}</p>
+                </div>
+                {room.calledAt && (
+                  <CallRow place={room} kind="stays" now={now} change={change} />
+                )}
+                <OpenOrders
+                  place={room}
+                  now={now}
+                  change={change}
+                  onPay={() => setPayingId(room.id)}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {ordering && (
         <TakeOrderDialog
           table={ordering}
@@ -307,11 +430,17 @@ function Floor({ tables, discountLimit, change }: FloorData & { change: Change }
       )}
       {paying?.bill && (
         <PaymentDialog
-          table={paying}
+          place={paying}
           bill={paying.bill}
           discountLimit={discountLimit}
           change={change}
-          onPaid={() => setPaid({ billId: paying.bill!.id, label: paying.label })}
+          onPaid={() =>
+            setPaid({
+              billId: paying.bill!.id,
+              label: paying.label,
+              isRoom: 'guestName' in paying,
+            })
+          }
           onClose={() => setPayingId('')}
         />
       )}
@@ -321,7 +450,11 @@ function Floor({ tables, discountLimit, change }: FloorData & { change: Change }
           busy={false}
           onClose={() => setPaid(null)}
         >
-          <p className="mt-3 text-lg">The table is free for the next guests.</p>
+          <p className="mt-3 text-lg">
+            {paid.isRoom
+              ? 'The next order to this room starts a new bill.'
+              : 'The table is free for the next guests.'}
+          </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <Link
               to={`/receipt/${paid.billId}`}

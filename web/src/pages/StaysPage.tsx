@@ -15,8 +15,10 @@ import {
   formatDate,
   type FreeRoom,
   guestsText,
+  mixedPrices,
   nightsText,
   placeText,
+  samePrice,
 } from '../rooms/rooms';
 
 interface Search {
@@ -28,6 +30,7 @@ interface Results extends Search {
   firstDate: string;
   lastDate: string;
   maxGuests: number;
+  sendsEmail: boolean;
   rooms: FreeRoom[];
 }
 
@@ -114,6 +117,7 @@ function RoomCard({
 }) {
   const { name, place, roomsLeft, amenities, sleeps } = room;
   const isFull = roomsLeft === 0;
+  const nightPrice = samePrice(room, nights);
   return (
     <li className="overflow-hidden rounded-2xl border border-line bg-surface sm:grid sm:grid-cols-[15rem_1fr] xl:grid-cols-[20rem_1fr]">
       <div className={`h-44 sm:h-full ${isFull ? 'opacity-60 grayscale' : ''}`}>
@@ -129,7 +133,12 @@ function RoomCard({
           <h2 className="font-display text-2xl font-bold break-words text-leaf">
             {name}
           </h2>
-          <p className="font-semibold break-words">{placeText(place)}</p>
+          <Link
+            to={`/r/${place.slug}`}
+            className="font-semibold break-words underline underline-offset-4 hover:decoration-2"
+          >
+            {placeText(place)}
+          </Link>
           <p className="mt-2 break-words text-muted">{room.description}</p>
           <p className="mt-2">
             {room.beds}, up to {guestsText(sleeps)}
@@ -157,7 +166,8 @@ function RoomCard({
               </p>
               <p className="text-muted">
                 {nightsText(nights)}
-                {nights > 1 && `, ${formatPrice(room.pricePaise)} each`}
+                {nights > 1 &&
+                  `, ${nightPrice ? `${formatPrice(nightPrice)} each` : mixedPrices(room)}`}
               </p>
               <button
                 type="button"
@@ -182,13 +192,19 @@ const ORDERS: Record<Order, string> = {
   size: 'Most space first',
 };
 const compare: Record<Order, (a: FreeRoom, b: FreeRoom) => number> = {
-  price: (a, b) => a.pricePaise - b.pricePaise,
-  'price-down': (a, b) => b.pricePaise - a.pricePaise,
+  price: (a, b) => a.totalPaise - b.totalPaise,
+  'price-down': (a, b) => b.totalPaise - a.totalPaise,
   size: (a, b) => b.sleeps - a.sleeps,
 };
 
-function Rooms({ data, change }: { data: Results; change: Change }) {
-  const [place, setPlace] = useState('');
+interface RoomsProps {
+  data: Results;
+  change: Change;
+  place: string;
+  setPlace: (slug: string) => void;
+}
+
+function Rooms({ data, change, place, setPlace }: RoomsProps) {
   const [wants, setWants] = useState<Amenity[]>([]);
   const [order, setOrder] = useState<Order>('price');
   const [chosenId, setChosenId] = useState('');
@@ -311,6 +327,7 @@ function Rooms({ data, change }: { data: Results; change: Change }) {
           checkIn={checkIn}
           checkOut={checkOut}
           guests={guests}
+          sendsEmail={data.sendsEmail}
           change={change}
           onClose={() => setChosenId('')}
         />
@@ -322,7 +339,16 @@ function Rooms({ data, change }: { data: Results; change: Change }) {
 /** Finds a free room at any place that has rooms. The search is in the address, to share it. */
 export function StaysPage() {
   const [params, setParams] = useSearchParams();
-  const query = params.toString();
+  const place = params.get('place') ?? '';
+  // The page filters by place itself, so choosing one needs no new search.
+  const wanted = new URLSearchParams(params);
+  wanted.delete('place');
+  const query = wanted.toString();
+  const setPlace = (slug: string) => {
+    const next = new URLSearchParams(wanted);
+    if (slug) next.set('place', slug);
+    setParams(next, { replace: true });
+  };
   const { state, retry, change } = useLoaded<Results>(
     `/stays/search${query ? `?${query}` : ''}`,
   );
@@ -381,11 +407,18 @@ export function StaysPage() {
               data={data}
               search={search}
               onSearch={(next) =>
-                setParams({ ...next, guests: `${next.guests}` }, { replace: true })
+                setParams(
+                  { ...next, guests: `${next.guests}`, ...(place && { place }) },
+                  { replace: true },
+                )
               }
             />
             <div className="mt-10">
-              {isCurrent ? <Rooms data={data} change={change} /> : <Loading />}
+              {isCurrent ? (
+                <Rooms data={data} change={change} place={place} setPlace={setPlace} />
+              ) : (
+                <Loading />
+              )}
             </div>
           </>
         )}

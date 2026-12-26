@@ -63,10 +63,15 @@ export async function addSampleData(
       });
     }
 
-    for (const { rooms, rupees, ...type } of roomTypes) {
+    for (const { rooms, rupees, weekendRupees, ...type } of roomTypes) {
       const { id: roomTypeId } = await tx.roomType.upsert({
         where: { restaurantId_name: { restaurantId, name: type.name } },
-        create: { ...type, restaurantId, pricePaise: rupees * 100 },
+        create: {
+          ...type,
+          restaurantId,
+          pricePaise: rupees * 100,
+          weekendPricePaise: weekendRupees ? weekendRupees * 100 : null,
+        },
         update: {},
       });
       await tx.room.createMany({

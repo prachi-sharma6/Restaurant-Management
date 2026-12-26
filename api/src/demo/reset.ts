@@ -1,7 +1,14 @@
 import type { Database } from '../db/client.js';
-import { sampleEmails, sampleRestaurants, sampleStays } from '../db/sample-data.js';
+import {
+  SAMPLE_PHONE,
+  sampleEmails,
+  sampleRestaurants,
+  sampleReviews,
+  sampleStays,
+} from '../db/sample-data.js';
 import { addSampleData, demoPasswordHash } from '../db/seed.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { addSamplePhotos, samplePhotos } from './sample-photos.js';
 import { addSampleBills } from './sample-bills.js';
 import type { Live } from '../live/live.js';
 import { nightsOf, toDate, today } from '../rooms/dates.js';
@@ -32,7 +39,7 @@ async function addSampleStays(tx: Prisma.TransactionClient) {
         roomTypeName: roomType.name,
         clientKey: crypto.randomUUID(),
         guestName,
-        phone: '90000 00000',
+        phone: SAMPLE_PHONE,
         guests,
         checkIn,
         checkOut,
@@ -50,14 +57,32 @@ async function addSampleStays(tx: Prisma.TransactionClient) {
   }
 }
 
+/** Reviews of each sample restaurant's latest bills. */
+async function addSampleReviews(tx: Prisma.TransactionClient) {
+  for (const { id: restaurantId } of await tx.restaurant.findMany()) {
+    const bills = await tx.bill.findMany({
+      where: { restaurantId, number: { not: null } },
+      orderBy: { closedAt: 'desc' },
+      take: sampleReviews.length,
+      select: { id: true, closedAt: true },
+    });
+    await tx.review.createMany({
+      data: bills.map(({ id: billId, closedAt }, index) => {
+        const [rating, comment] = sampleReviews[index]!;
+        return { restaurantId, billId, rating, comment, createdAt: closedAt! };
+      }),
+    });
+  }
+}
+
 /**
  * Deletes everything visitors added and puts the sample data back, all or nothing. People stay
- * signed in and the sample tables keep their QR codes, so a reset does not end anyone's visit.
+ * signed in and the sample tables and rooms keep their QR codes, so a reset does not end anyone's visit.
  *
  * Refuses to touch a database with any restaurant that is not a sample one.
  */
 export async function resetDemoData(db: Database) {
-  const passwordHash = await demoPasswordHash();
+  const [passwordHash, photos] = await Promise.all([demoPasswordHash(), samplePhotos()]);
   const slugs = sampleRestaurants.map(({ slug }) => slug);
 
   await db.$transaction(
@@ -70,7 +95,10 @@ export async function resetDemoData(db: Database) {
         );
       }
 
-      await tx.$executeRaw`TRUNCATE categories, menu_items, dish_photos, bills, orders, order_items, reservations, reservation_slots, stay_nights, stays, rooms, room_types, billing_settings, bill_counters`;
+      const codes = await tx.room.findMany({
+        select: { restaurantId: true, label: true, qrToken: true },
+      });
+      await tx.$executeRaw`TRUNCATE reviews, online_payments, categories, menu_items, dish_photos, bills, orders, order_items, reservations, reservation_slots, stay_nights, stays, rooms, room_types, billing_settings, bill_counters`;
       await tx.user.deleteMany({ where: { email: { notIn: sampleEmails } } });
       for (const { slug, tables } of sampleRestaurants) {
         const restaurant = { slug };
@@ -80,13 +108,18 @@ export async function resetDemoData(db: Database) {
         for (const { label, seats } of tables) {
           await tx.diningTable.updateMany({
             where: { restaurant, label },
-            data: { seats },
+            data: { seats, calledAt: null },
           });
         }
       }
       await addSampleData(tx, passwordHash);
+      for (const { restaurantId, label, qrToken } of codes) {
+        await tx.room.updateMany({ where: { restaurantId, label }, data: { qrToken } });
+      }
       await addSampleStays(tx);
       await addSampleBills(tx);
+      await addSampleReviews(tx);
+      await addSamplePhotos(tx, photos);
     },
     { timeout: 20_000 },
   );

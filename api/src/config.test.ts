@@ -31,6 +31,32 @@ describe('Settings', () => {
     expect(() => readConfig({ ...required, API_PORT: 'abc' })).toThrow(/API_PORT/);
   });
 
+  it('accepts only test keys for payments, so no real money can move', () => {
+    const keys = { RAZORPAY_KEY_ID: 'rzp_test_1', RAZORPAY_KEY_SECRET: 's' };
+    expect(readConfig(required).razorpay).toBeUndefined();
+    expect(readConfig({ ...required, ...keys }).razorpay).toEqual({
+      keyId: 'rzp_test_1',
+      keySecret: 's',
+    });
+    const live = { ...required, ...keys, RAZORPAY_KEY_ID: 'rzp_live_1' };
+    expect(() => readConfig(live)).toThrow(/test key/);
+  });
+
+  it('needs both halves of a pair, and treats empty ones as missing', () => {
+    expect(() => readConfig({ ...required, BREVO_API_KEY: 'k' })).toThrow(/EMAIL_FROM/);
+    expect(() => readConfig({ ...required, RAZORPAY_KEY_ID: 'rzp_test_1' })).toThrow(
+      /RAZORPAY_KEY_SECRET/,
+    );
+    const empty = readConfig({ ...required, BREVO_API_KEY: '', EMAIL_FROM: '' });
+    expect(empty.brevo).toBeUndefined();
+  });
+
+  it('builds links from its own settings', () => {
+    const url = 'https://dineflow.example.com';
+    expect(readConfig({ ...required, RENDER_EXTERNAL_URL: url }).publicUrl).toBe(url);
+    expect(readConfig({ ...required, PUBLIC_URL: `${url}/` }).publicUrl).toBe(url);
+  });
+
   it('explains how to set up a missing database', () => {
     expect(() => readConfig({})).toThrow(/npm run db:setup/);
   });

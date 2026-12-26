@@ -5,10 +5,17 @@ import type { SessionCookie } from '../auth/cookie.js';
 import { allowAnyone } from '../auth/guards.js';
 import { signIn } from '../auth/routes.js';
 import type { Database } from '../db/client.js';
-import { sampleEmails, sampleRestaurants, superAdmin } from '../db/sample-data.js';
+import {
+  SAMPLE_PHONE,
+  sampleEmails,
+  sampleRestaurants,
+  sampleStays,
+  superAdmin,
+} from '../db/sample-data.js';
 import { Role } from '../generated/prisma/client.js';
 import { HttpError } from '../http/errors.js';
 import { parseBody } from '../http/input.js';
+import { toDate, today } from '../rooms/dates.js';
 import { nextResetAt } from './reset.js';
 
 const showcase = sampleRestaurants[0]!;
@@ -34,11 +41,27 @@ export function createDemoRoutes(db: Database, cookie: SessionCookie, isDemo: bo
       orderBy: { label: 'asc' },
       select: { qrToken: true },
     });
+    // A room where a sample guest is staying today, so visitors can try room service.
+    const now = toDate(today());
+    const stay = await db.stay.findFirst({
+      where: {
+        restaurant: { slug: showcase.slug },
+        guestName: sampleStays[0]!.guestName,
+        phone: SAMPLE_PHONE,
+        cancelledAt: null,
+        checkIn: { lte: now },
+        checkOut: { gte: now },
+      },
+      select: { room: { select: { qrToken: true } } },
+    });
     res.json({
       demo: {
         nextResetAt: nextResetAt(),
         guestPath: table && `/t/${table.qrToken}`,
+        roomPath: stay?.room ? `/room/${stay.room.qrToken}` : null,
+        roomDigits: SAMPLE_PHONE.slice(-4),
         bookingPath: `/book/${showcase.slug}`,
+        restaurantPath: `/r/${showcase.slug}`,
       },
     });
   });

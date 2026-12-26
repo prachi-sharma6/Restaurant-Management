@@ -7,7 +7,7 @@ const HEADINGS = [
   'Bill number',
   'Date',
   'Time',
-  'Table',
+  'Table or room',
   'GSTIN',
   'Subtotal',
   'Discount %',

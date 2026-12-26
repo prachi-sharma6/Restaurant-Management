@@ -122,7 +122,8 @@ describe('Sample data', () => {
   });
 
   it('creates two restaurants with staff, menus and tables', async () => {
-    expect(await countAll()).toEqual([2, 7, 7, 17, 7]);
+    expect(await countAll()).toEqual([2, 7, 12, 68, 7]);
+    expect(await db.menuItem.count({ where: { diet: { not: 'VEG' } } })).toBe(0);
   });
 
   it('never gives accounts the public demo password in production', async () => {

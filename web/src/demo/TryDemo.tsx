@@ -49,6 +49,24 @@ export function TryDemo({
             Order as a guest
           </a>
         )}
+        {demo.roomPath && (
+          <a
+            href={demo.roomPath}
+            target="_blank"
+            rel="noreferrer"
+            className={`${quietButton} inline-flex min-h-12 items-center`}
+          >
+            Order to a hotel room
+          </a>
+        )}
+        <a
+          href={demo.restaurantPath}
+          target="_blank"
+          rel="noreferrer"
+          className={`${quietButton} inline-flex min-h-12 items-center`}
+        >
+          Visit the restaurant
+        </a>
         <a
           href={demo.bookingPath}
           target="_blank"

@@ -1,5 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
-import { guestAddress, openAs, phone, problems } from './helpers.js';
+import { expect, type Page } from '@playwright/test';
+import { guestAddress, openAs, phone, problems, test } from './helpers.js';
 
 const sideways = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -13,6 +13,7 @@ const staffPages = {
     '/admin/codes',
     '/admin/reservations',
     '/admin/rooms',
+    '/admin/reviews',
     '/admin/staff',
     '/admin/billing',
     '/admin/reports',
@@ -48,6 +49,7 @@ for (const [device, options] of Object.entries({ phone, desktop: {} })) {
         '/',
         '/login',
         '/status',
+        '/r/saffron-court',
         '/book/saffron-court',
         '/stays',
       ]) {

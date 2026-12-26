@@ -24,6 +24,7 @@ const ADMIN_PAGES = [
   { to: '/admin/tables', label: 'Tables' },
   { to: '/admin/reservations', label: 'Reservations' },
   { to: '/admin/rooms', label: 'Rooms' },
+  { to: '/admin/reviews', label: 'Reviews' },
   { to: '/admin/staff', label: 'Staff' },
   { to: '/admin/billing', label: 'Billing' },
   { to: '/admin/reports', label: 'Reports' },

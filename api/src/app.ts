@@ -2,6 +2,7 @@ import { join, resolve } from 'node:path';
 import cookieParser from 'cookie-parser';
 import express, { type ErrorRequestHandler, type Express } from 'express';
 import helmet from 'helmet';
+import { type Assistant, createAssistant } from './assistant/assistant.js';
 import { createSessionCookie } from './auth/cookie.js';
 import { allowAnyone, createRoleGuard } from './auth/guards.js';
 import { createAuthRoutes } from './auth/routes.js';
@@ -9,15 +10,20 @@ import { createBillingRoutes } from './billing/routes.js';
 import { createReportRoutes } from './billing/report-routes.js';
 import { type Database, isDatabaseReady } from './db/client.js';
 import { createDemoLimits, createDemoRoutes } from './demo/routes.js';
+import { createMailer, type Mailer } from './email/mailer.js';
 import { requireAccessRules } from './http/access-rules.js';
 import { HttpError } from './http/errors.js';
 import { createLive, type Live } from './live/live.js';
 import { createMenuRoutes } from './menu/routes.js';
 import { createGuestRoutes } from './orders/guest-routes.js';
 import { createOrderRoutes } from './orders/staff-routes.js';
+import { createOnlinePayments } from './payments/online.js';
+import type { PaymentProvider } from './payments/razorpay.js';
+import { createReviewRoutes } from './reviews/reviews.js';
 import { createBookingRoutes } from './reservations/guest-routes.js';
 import { createReservationRoutes } from './reservations/staff-routes.js';
 import { createStayRoutes } from './rooms/guest-routes.js';
+import { createRoomServiceRoutes } from './rooms/service-routes.js';
 import { createHotelRoutes } from './rooms/staff-routes.js';
 import { createStaffRoutes } from './staff/routes.js';
 import { createTableRoutes } from './tables/routes.js';
@@ -82,6 +88,11 @@ interface AppOptions {
   /** Adds one-click sign-in and the limits of the public demo. */
   isDemo?: boolean;
   live?: Live;
+  assistant?: Assistant;
+  paymentProvider?: PaymentProvider;
+  mailer?: Mailer;
+  /** Where visitors open the app, for links in emails and after a payment. */
+  publicUrl?: string;
 }
 
 /** Builds the app without opening a port, so tests can use it directly. */
@@ -92,10 +103,16 @@ export function createApp({
   trustProxy = 0,
   isDemo = false,
   live = createLive(),
+  assistant = createAssistant({ perDay: 0 }),
+  paymentProvider,
+  mailer = createMailer({ perDay: 0 }),
+  publicUrl = 'http://localhost:4000',
 }: AppOptions) {
   const app = express();
   const cookie = createSessionCookie({ secure: secureCookies });
   const allow = createRoleGuard(db, cookie);
+  const online = createOnlinePayments({ provider: paymentProvider, live, publicUrl });
+  const mail = { mailer, publicUrl };
 
   app.set('trust proxy', trustProxy);
   app.use(helmet());
@@ -118,14 +135,16 @@ export function createApp({
   app.use('/api/demo', createDemoRoutes(db, cookie, isDemo));
   if (isDemo) app.use('/api', createDemoLimits(db));
   app.use('/api/menu', createMenuRoutes(allow, live));
-  app.use('/api/guest', createGuestRoutes(db, live));
-  app.use('/api/booking', createBookingRoutes(db, live));
-  app.use('/api/stays', createStayRoutes(db, live));
+  app.use('/api/guest', createGuestRoutes(db, live, assistant, online));
+  app.use('/api/booking', createBookingRoutes(db, live, mail));
+  app.use('/api/stays', createStayRoutes(db, live, mail));
+  app.use('/api/room', createRoomServiceRoutes(db));
   app.use('/api/hotel', createHotelRoutes(allow, live));
   app.use('/api/reservations', createReservationRoutes(allow, live));
-  app.use('/api', createOrderRoutes(allow, live));
+  app.use('/api', createOrderRoutes(allow, live, online));
   app.use('/api', createBillingRoutes(allow, live));
   app.use('/api/reports', createReportRoutes(allow));
+  app.use('/api/reviews', createReviewRoutes(allow));
   app.use('/api/tables', createTableRoutes(allow));
   app.use('/api/staff', createStaffRoutes(allow));
   app.use(

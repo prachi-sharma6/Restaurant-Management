@@ -1,4 +1,6 @@
-export const PAYMENTS = { UPI: 'UPI', CARD: 'Card', CASH: 'Cash' };
+/** What a waiter can take by hand. */
+export const PAYMENTS_BY_HAND = { UPI: 'UPI', CARD: 'Card', CASH: 'Cash' };
+export const PAYMENTS = { ...PAYMENTS_BY_HAND, ONLINE: 'Online payment' };
 export type PaymentMethod = keyof typeof PAYMENTS;
 
 export interface BillAmounts {

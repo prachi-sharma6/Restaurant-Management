@@ -2,7 +2,7 @@ import type { Database } from '../db/client.js';
 import type { RestaurantData } from '../db/restaurant-data.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { HttpError } from '../http/errors.js';
-import { canStay, countNights, nightsOf, toDate, today } from './dates.js';
+import { canStay, nightsOf, toDate, today } from './dates.js';
 
 export interface NewStay {
   clientKey: string;
@@ -14,6 +14,16 @@ export interface NewStay {
   /** What the guest saw, so nobody pays a price they did not agree to. */
   totalPaise: number;
 }
+
+/** Nights that start on a Friday or Saturday cost the weekend price, if there is one. */
+export const priceOf = (
+  type: { pricePaise: number; weekendPricePaise: number | null },
+  nights: Date[],
+) =>
+  nights.reduce((sum, night) => {
+    const isWeekend = night.getUTCDay() === 5 || night.getUTCDay() === 6;
+    return sum + ((isWeekend && type.weekendPricePaise) || type.pricePaise);
+  }, 0);
 
 const isPrismaError = (error: unknown, code: string) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
@@ -38,6 +48,7 @@ export async function findRooms(
       beds: true,
       sleeps: true,
       pricePaise: true,
+      weekendPricePaise: true,
       amenities: true,
       restaurant: { select: { name: true, slug: true, city: true } },
       _count: {
@@ -47,11 +58,11 @@ export async function findRooms(
       },
     },
   });
-  const nights = countNights(from, to);
+  const nights = nightsOf(from, to);
   return types.map(({ restaurant, _count, ...type }) => ({
     ...type,
     place: restaurant,
-    totalPaise: type.pricePaise * nights,
+    totalPaise: priceOf(type, nights),
     roomsLeft: _count.rooms,
   }));
 }
@@ -92,7 +103,7 @@ export async function bookStay(
         'This room is too small for your group.',
       );
     }
-    const totalPaise = type.pricePaise * nights.length;
+    const totalPaise = priceOf(type, nights);
     if (totalPaise !== wanted.totalPaise) {
       throw new HttpError(
         409,

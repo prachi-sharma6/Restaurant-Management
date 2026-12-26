@@ -52,7 +52,7 @@ function Paper({ receipt }: { receipt: Receipt }) {
         )}
         <dt>Date</dt>
         <dd className="text-right">{dateAndTime.format(new Date(receipt.closedAt))}</dd>
-        <dt>Table</dt>
+        <dt>Served at</dt>
         <dd className="text-right break-words">{receipt.tableLabel}</dd>
       </dl>
       <table className="my-3 w-full text-left">

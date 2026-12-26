@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 interface GuestFrameProps {
-  restaurant?: string;
+  restaurant?: ReactNode;
   title: string;
   children: ReactNode;
 }

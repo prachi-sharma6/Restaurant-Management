@@ -2,7 +2,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
+import { goTo } from '../lib/goTo';
 import type { Order, OrderStatus } from '../orders/orders';
+
+vi.mock('../lib/goTo', () => ({ goTo: vi.fn() }));
 
 type Handler = (body: unknown) => Response;
 let handlers: Record<string, Handler>;
@@ -76,16 +79,26 @@ describe('The guest page', () => {
   });
   let data: {
     restaurant: string;
+    slug: string;
     table: string;
+    isRoom: boolean;
+    calledAt: string | null;
+    popular: string[];
     categories: { id: string; name: string; dishes: ReturnType<typeof dish>[] }[];
     orders: Order[];
     totalPaise: number;
+    canPayOnline?: boolean;
+    paidOnlinePaise?: number;
   };
 
   beforeEach(() => {
     data = {
       restaurant: 'Saffron Court',
+      slug: 'saffron-court',
       table: 'T1',
+      isRoom: false,
+      calledAt: null,
+      popular: ['d2'],
       categories: [
         {
           id: 'c1',
@@ -154,6 +167,95 @@ describe('The guest page', () => {
     expect(keys[2]).not.toBe(keys[0]);
   });
 
+  it('calls a waiter once', async () => {
+    handlers['POST /guest/code/call'] = () => {
+      data = { ...data, calledAt: new Date().toISOString() };
+      return done();
+    };
+    openPage('/t/code');
+    await press('Call a waiter');
+    expect(await screen.findByText(/We’ve told a waiter/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Call a waiter' })).toBeNull();
+  });
+
+  it('opens the payment page once everything is served', async () => {
+    data = { ...data, orders: [order('PREPARING')], totalPaise: 12600 };
+    data = { ...data, canPayOnline: true, paidOnlinePaise: 0 };
+    const page = openPage('/t/code');
+    await screen.findByText('Being cooked');
+    expect(screen.queryByRole('button', { name: /online/ })).toBeNull();
+    page.unmount();
+
+    data = { ...data, orders: [order('SERVED')] };
+    handlers['POST /guest/code/pay'] = () =>
+      Response.json({ url: 'https://pay.example.com/1' });
+    openPage('/t/code');
+    await press('Pay ₹126 online');
+    await waitFor(() => expect(goTo).toHaveBeenCalledWith('https://pay.example.com/1'));
+  });
+
+  it('thanks for a payment only when the API confirms it', async () => {
+    handlers['POST /guest/code/payments/p1/check'] = () =>
+      Response.json({ status: 'PAID', amountPaise: 12600 });
+    openPage('/t/code?payment=p1');
+    expect(await screen.findByText(/We have your payment of ₹126/)).toBeTruthy();
+  });
+
+  it('asks for a review after the visit, once', async () => {
+    sessionStorage.setItem('cart code', JSON.stringify({ placedKey: 'k1' }));
+    handlers['POST /guest/code/review'] = done;
+    const page = openPage('/t/code');
+    fireEvent.click(await screen.findByLabelText('4 stars'));
+    await press('Send review');
+    expect(await screen.findByText('Thank you for your review.')).toBeTruthy();
+    expect(sent.at(-1)!.body).toEqual({ orderKey: 'k1', rating: 4, comment: '' });
+    page.unmount();
+    openPage('/t/code');
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByText('How was it?')).toBeNull();
+  });
+
+  it('opens room service with the last digits of the phone number', async () => {
+    data = { ...data, table: 'Room 101', isRoom: true };
+    handlers['GET /room/wall'] = () =>
+      Response.json({ restaurant: 'Saffron Court', room: '101' });
+    handlers['POST /room/wall/enter'] = () => Response.json({ token: 'code' });
+    openPage('/room/wall');
+    fireEvent.change(await screen.findByLabelText('Last 4 digits'), {
+      target: { value: '32a10' },
+    });
+    await press('See the menu');
+    expect(await screen.findByText('Room 101')).toBeVisible();
+    expect(sent.at(-1)).toEqual({
+      key: 'POST /room/wall/enter',
+      body: { digits: '3210' },
+    });
+  });
+
+  it('marks the dishes guests order most', async () => {
+    openPage('/t/code');
+    const roti = (await screen.findByText('Tandoori Roti')).closest('li')!;
+    expect(within(roti).getByText('Most ordered')).toBeVisible();
+    expect(screen.getAllByText('Most ordered')).toHaveLength(1);
+  });
+
+  it('finds a dish by name and keeps what was already chosen', async () => {
+    openPage('/t/code');
+    await press('Add Butter Naan');
+    const search = screen.getByRole('searchbox', { name: 'Search dishes' });
+    fireEvent.change(search, { target: { value: 'roti' } });
+    expect(screen.getByText('1 dish found')).toBeVisible();
+    expect(screen.queryByText('Butter Naan')).toBeNull();
+    await press('Add Tandoori Roti');
+    expect(screen.getByRole('button', { name: /View order \(2 dishes\)/ })).toBeVisible();
+
+    fireEvent.change(search, { target: { value: 'pizza' } });
+    expect(screen.getByText(/No dish matches this/)).toBeVisible();
+    await press('Show the whole menu');
+    expect(screen.getByText('Butter Naan')).toBeVisible();
+    expect(search).toHaveValue('');
+  });
+
   it('leaves out a dish that sells out, as soon as the restaurant says so', async () => {
     openPage('/t/code');
     await press('Add Butter Naan');
@@ -180,9 +282,9 @@ describe('The guest page', () => {
 });
 
 describe('The kitchen page', () => {
-  let orders: (Order & { table: string })[];
+  let orders: (Order & { table: string; isRoom: boolean })[];
   beforeEach(() => {
-    orders = [{ ...order('NEW', { note: 'No salt' }), table: 'T4' }];
+    orders = [{ ...order('NEW', { note: 'No salt' }), table: 'T4', isRoom: false }];
     handlers = {
       'GET /auth/session': signedInAs('KITCHEN'),
       'GET /workspaces/kitchen': () => Response.json({ orders }),
@@ -226,6 +328,7 @@ describe('The waiter page', () => {
       'GET /workspaces/waiter': () =>
         Response.json({
           tables: [{ id: 't1', label: 'T1', seats: 4, reservations: [], bill }],
+          rooms: [],
         }),
       'PATCH /waiter/orders/o1': done,
       'POST /waiter/bills/b1/close': done,

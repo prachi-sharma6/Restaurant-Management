@@ -1,5 +1,6 @@
 import { type SubmitEvent, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
+import { EmailField, emailFrom } from '../components/EmailField';
 import { LoadFailed, Loading } from '../components/Feedback';
 import { inputStyle, primaryButton } from '../components/form';
 import { api } from '../lib/api';
@@ -16,6 +17,7 @@ interface Times {
   maxPeople: number;
   date: string;
   people: number;
+  sendsEmail: boolean;
   times: { startsAt: string; isFree: boolean }[];
 }
 interface Wanted {
@@ -52,6 +54,7 @@ function BookingForm({ slug, data, wanted, onWanted, change }: BookingFormProps)
       people: wanted.people,
       guestName: form.get('guestName'),
       phone: form.get('phone'),
+      email: emailFrom(form),
     };
     const text = JSON.stringify(details);
     if (sent.current.details !== text) sent.current = { details: text, key: newKey() };
@@ -155,6 +158,7 @@ function BookingForm({ slug, data, wanted, onWanted, change }: BookingFormProps)
           />
         </label>
       </div>
+      {data.sendsEmail && <EmailField />}
       <p className="mt-2 text-muted">
         Only the restaurant sees these, to reach you about your table.
       </p>
@@ -189,7 +193,19 @@ export function BookingPage() {
   const restaurant = state.status === 'ready' ? state.data.restaurant : undefined;
 
   return (
-    <GuestFrame restaurant={restaurant} title="Book a table">
+    <GuestFrame
+      restaurant={
+        restaurant && (
+          <Link
+            to={`/r/${slug}`}
+            className="underline underline-offset-4 hover:decoration-2 focus-visible:outline-white"
+          >
+            {restaurant}
+          </Link>
+        )
+      }
+      title="Book a table"
+    >
       {state.status === 'loading' && <Loading />}
       {state.status === 'failed' && (
         <LoadFailed message={state.message} onRetry={retry} />
